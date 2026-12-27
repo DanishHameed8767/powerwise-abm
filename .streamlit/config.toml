@@ -4,3 +4,7 @@ primaryColor="#007967"
 backgroundColor="#f4f7fb"
 secondaryBackgroundColor="#e4edf3"
 textColor="#152e44"
+[browser]
+gatherUsageStats=false
+[client]
+toolbarMode="minimal"

@@ -55,3 +55,23 @@ def summarize(rows):
     avg=statistics.mean(diff)
     half=2.068658*statistics.stdev(diff)/math.sqrt(len(rows))
     return totals,diff,avg,avg-half,avg+half
+
+
+def replay_tasks(row):
+    """Execute CrewAI roles and tasks with the saved completion as the ONLY backend."""
+    from powerwise.crew_residents import ResidentCrew
+    people,wh,watts=next(events(row["seed"],"base"))
+    replies=iter(row['calls'])
+    def from_disk(prompt):
+        response=json.loads(next(replies)['reply'])
+        crew.justification=response['statement'][:240]
+        return response['code']
+    crew=ResidentCrew(people,backend=from_disk)
+    outcome=crew_event(people,[History() for _ in people],wh,watts,False,crew)
+    if next(replies,None) is not None or crew.calls or crew.tokens:
+        raise ValueError('Unexpected response count')
+    original=row['result']['crew'][0]
+    for field in ('lengths','starts','load','decisions'):
+        if list(outcome[field])!=original[field]:
+            raise ValueError('Mismatch during CrewAI task replay: '+field)
+    return len(outcome['decisions'])

@@ -4,10 +4,10 @@ import pandas as pd
 from powerwise.residents import Resident, History, POLICIES, negotiate
 
 
-from powerwise.ui.crew_comparison import compare
 
 
-def show_negotiation(home):
+
+def show_negotiation(home, presentation=False):
     st.subheader("Resident negotiation")
     st.write(
         "Everyone asks for one hour at 100 W. Try the 150 Wh example. See who can give up time and who needs an uninterrupted hour."
@@ -15,7 +15,7 @@ def show_negotiation(home):
     st.caption(
         "Offline rule-based agents · Synthetic preferences · Separate from household approvals and the appliance planner"
     )
-    st.caption(
+    if not presentation: st.caption(
         "For GPT-4o mini, run the sample first and open Rules vs CrewAI. Live negotiation is opt-in."
     )
     count = st.selectbox("Residents", [2, 3, 4, 5, 6])
@@ -70,6 +70,8 @@ def show_negotiation(home):
             st.info(
                 "Run python -m research.negotiation from the project folder to create the tables."
             )
+    if presentation:
+        st.info("Start with the sample and click Run resident simulation. Then try Counteroffers with memory and select outage 3. This two-person example illustrates a mechanism; it is separate from the four-person live comparison.")
     with st.form("bargain-" + home):
         a, b, c = st.columns(3)
         energy = a.number_input("Available after reserve (Wh)", 0, 800, 150, 25)
@@ -112,8 +114,12 @@ def show_negotiation(home):
         return
     _, people, mode, steps, energy, peak = saved
     st.divider()
+    if presentation:
+        show_replay(saved)
+        return
     replay, comparison = st.tabs(["Rule-based replay", "Rules vs CrewAI"])
     with comparison:
+        from powerwise.ui.crew_comparison import compare
         compare(saved)
     with replay:
         show_replay(saved)
