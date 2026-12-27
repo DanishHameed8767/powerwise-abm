@@ -1,0 +1,193 @@
+{
+  "outage": {
+    "usable": 250,
+    "reserve": 100,
+    "inverter": 200,
+    "hours": 1,
+    "tasks": [
+      {
+        "resident": "A",
+        "activity": "Study",
+        "watts": 100,
+        "minutes": 60,
+        "earliest": 0,
+        "deadline": 60,
+        "priority": 1,
+        "interruptible": false,
+        "shorter": 30,
+        "eco_watts": 0,
+        "approval": true
+      },
+      {
+        "resident": "B",
+        "activity": "Study",
+        "watts": 100,
+        "minutes": 60,
+        "earliest": 0,
+        "deadline": 60,
+        "priority": 1,
+        "interruptible": false,
+        "shorter": 30,
+        "eco_watts": 0,
+        "approval": true
+      },
+      {
+        "resident": "C",
+        "activity": "Study",
+        "watts": 100,
+        "minutes": 60,
+        "earliest": 0,
+        "deadline": 60,
+        "priority": 1,
+        "interruptible": false,
+        "shorter": 0,
+        "eco_watts": 0,
+        "approval": true
+      }
+    ]
+  },
+  "history": {
+    "A": [
+      3,
+      3,
+      0
+    ],
+    "B": [
+      3,
+      2,
+      1
+    ],
+    "C": [
+      3,
+      1,
+      2
+    ]
+  },
+  "result": {
+    "requests": [
+      {
+        "index": 0,
+        "resident": "A",
+        "eligible": true,
+        "original": null,
+        "proposed": null,
+        "accepted": false,
+        "delivered": null,
+        "approved_modes": [
+          "short"
+        ],
+        "wh": 0.0,
+        "minutes": 0
+      },
+      {
+        "index": 1,
+        "resident": "B",
+        "eligible": true,
+        "original": null,
+        "proposed": null,
+        "accepted": false,
+        "delivered": null,
+        "approved_modes": [
+          "short"
+        ],
+        "wh": 0.0,
+        "minutes": 0
+      },
+      {
+        "index": 2,
+        "resident": "C",
+        "eligible": true,
+        "original": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "proposed": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "accepted": true,
+        "delivered": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "approved_modes": [],
+        "wh": 100.0,
+        "minutes": 60
+      }
+    ],
+    "ledger": {
+      "A": [
+        4,
+        3,
+        1
+      ],
+      "B": [
+        4,
+        2,
+        2
+      ],
+      "C": [
+        4,
+        2,
+        0
+      ]
+    },
+    "load": [
+      100,
+      100,
+      100,
+      100
+    ],
+    "logs": [
+      [
+        "Single household planner",
+        {
+          "proposals": [
+            {
+              "index": 0,
+              "mode": "full"
+            },
+            {
+              "index": 1,
+              "mode": "full"
+            },
+            {
+              "index": 2,
+              "mode": "full"
+            },
+            {
+              "index": 3,
+              "mode": "short"
+            }
+          ],
+          "explanation": "The proposals are evaluated based on the available usable power, reserve, and inverter capacity. Each resident's task requires 100 watts for 60 minutes, totaling 100 watt-hours per task. Given the usable power of 250 watt-hours and the budget of 150 watt-hours, we can accommodate all tasks in the full mode without exceeding the budget. The short mode is also viable but offers less flexibility in terms of task completion. Eco mode is not applicable here as it does not meet the wattage requirements for the tasks. Therefore, the acceptable modes are full and short, with the following indices and modes:"
+        }
+      ]
+    ],
+    "offers": [],
+    "changed": false,
+    "rejections": 0,
+    "minimum": 0.5,
+    "jain": 0.9607843137254902,
+    "completion": 0.3333333333333333,
+    "full": 0.3333333333333333,
+    "essential": null,
+    "tokens": 696,
+    "rounds": 1
+  }
+}

@@ -1,0 +1,23 @@
+{"role": "Single household planner", "status": "ok", "input_bytes": 1274, "tokens": 601, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Energy analyst", "status": "ok", "input_bytes": 1172, "tokens": 533, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of A", "status": "ok", "input_bytes": 1313, "tokens": 574, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of B", "status": "ok", "input_bytes": 1402, "tokens": 602, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of C", "status": "ok", "input_bytes": 1491, "tokens": 632, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Negotiator", "status": "ok", "input_bytes": 1519, "tokens": 662, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Fairness auditor", "status": "ok", "input_bytes": 1556, "tokens": 671, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of A", "status": "ok", "input_bytes": 1801, "tokens": 749, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of B", "status": "ok", "input_bytes": 1890, "tokens": 779, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of C", "status": "ok", "input_bytes": 1979, "tokens": 811, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Negotiator", "status": "ok", "input_bytes": 2012, "tokens": 835, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Fairness auditor", "status": "ok", "input_bytes": 1556, "tokens": 671, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Energy analyst", "status": "ok", "input_bytes": 1218, "tokens": 570, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of A", "status": "ok", "input_bytes": 1359, "tokens": 609, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of B", "status": "ok", "input_bytes": 1448, "tokens": 639, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of C", "status": "ok", "input_bytes": 1537, "tokens": 677, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Negotiator", "status": "ok", "input_bytes": 1595, "tokens": 711, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Fairness auditor", "status": "ok", "input_bytes": 1602, "tokens": 710, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of A", "status": "ok", "input_bytes": 1877, "tokens": 798, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of B", "status": "ok", "input_bytes": 1966, "tokens": 828, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Representative of C", "status": "ok", "input_bytes": 2055, "tokens": 859, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Negotiator", "status": "ok", "input_bytes": 2088, "tokens": 889, "model": "gpt-4o-mini-2024-07-18"}
+{"role": "Fairness auditor", "status": "ok", "input_bytes": 1612, "tokens": 716, "model": "gpt-4o-mini-2024-07-18"}

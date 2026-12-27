@@ -1,0 +1,133 @@
+{
+  "version": "1.15.55",
+  "scenario": {
+    "usable": 200,
+    "reserve": 100,
+    "inverter": 150,
+    "hours": 1,
+    "tasks": [
+      {
+        "resident": "A",
+        "activity": "Work",
+        "watts": 100,
+        "minutes": 60,
+        "earliest": 0,
+        "deadline": 60,
+        "priority": 1,
+        "interruptible": false,
+        "shorter": 30,
+        "eco_watts": 0,
+        "approval": true
+      },
+      {
+        "resident": "B",
+        "activity": "Work",
+        "watts": 100,
+        "minutes": 60,
+        "earliest": 0,
+        "deadline": 60,
+        "priority": 1,
+        "interruptible": false,
+        "shorter": 0,
+        "eco_watts": 0,
+        "approval": true
+      }
+    ]
+  },
+  "history": {
+    "A": [
+      3,
+      3,
+      0
+    ],
+    "B": [
+      3,
+      1,
+      2
+    ]
+  },
+  "result": {
+    "requests": [
+      {
+        "index": 0,
+        "resident": "A",
+        "eligible": true,
+        "original": null,
+        "proposed": null,
+        "accepted": false,
+        "delivered": null,
+        "approved_modes": [
+          "short"
+        ],
+        "wh": 0.0,
+        "minutes": 0
+      },
+      {
+        "index": 1,
+        "resident": "B",
+        "eligible": true,
+        "original": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "proposed": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "accepted": true,
+        "delivered": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "approved_modes": [],
+        "wh": 100.0,
+        "minutes": 60
+      }
+    ],
+    "ledger": {
+      "A": [
+        4,
+        3,
+        1
+      ],
+      "B": [
+        4,
+        2,
+        0
+      ]
+    },
+    "load": [
+      100,
+      100,
+      100,
+      100
+    ],
+    "logs": [],
+    "offers": [],
+    "changed": false,
+    "rejections": 0,
+    "minimum": 0.5,
+    "jain": 0.9615384615384616,
+    "completion": 0.5,
+    "full": 0.5,
+    "essential": null,
+    "tokens": 0,
+    "rounds": 0
+  },
+  "seconds": 0.041362865999872156
+}

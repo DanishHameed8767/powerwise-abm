@@ -1,0 +1,283 @@
+"""Resident decisions via CrewAI and GPT-4o mini. The scheduler retains final authority."""
+import os
+import json
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+from powerwise.residents import History, allocate, negotiate
+
+MODEL = "gpt-4o-mini"
+
+
+def project_key():
+    from dotenv import dotenv_values
+
+    path = Path(__file__).resolve().parents[1] / ".env"
+    return os.getenv("OPENAI_API_KEY") or dotenv_values(path).get("OPENAI_API_KEY")
+
+
+def resident_llm(generate):
+    # CrewAI owns role prompts and task execution. The adapter limits the transport
+    # to one non-retrying completion per decision and records provider usage.
+    os.environ.update(
+        CREWAI_DISABLE_TELEMETRY="true",
+        OTEL_SDK_DISABLED="true",
+        CREWAI_TRACING_ENABLED="false",
+    )
+    from crewai import BaseLLM
+
+    class ResidentModel(BaseLLM):
+        def call(self, messages, **kwargs):
+            prompt = (
+                messages
+                if isinstance(messages, str)
+                else "\n".join(str(m["content"]) for m in messages)
+            )
+            return "Final Answer: " + generate(prompt)
+
+        def supports_function_calling(self):
+            return False
+
+    return ResidentModel(model=MODEL, temperature=0)
+
+
+class ResidentCrew:
+    """One nondelegating agent per resident, with explicit private history."""
+
+    def __init__(self, people, backend=None):
+        self.backend = backend
+        self.calls = 0
+        self.tokens = 0
+        self.llm = resident_llm(self.generate)
+        self.remaining = 0
+        self.justification = ""
+        if backend is None:
+            from openai import OpenAI
+
+            key = project_key()
+            if not key:
+                raise ValueError("Set OPENAI_API_KEY in the project .env file.")
+            self.client = OpenAI(
+                api_key=key,
+                base_url="https://api.openai.com/v1",
+                timeout=30,
+                max_retries=0,
+            )
+        from crewai import Agent
+
+        self.agents = [
+            Agent(
+                role=f"Resident {i+1}",
+                goal="Secure useful work time while helping neighbors if possible.",
+                backstory="You need an uninterrupted session. You may decline or hold out for more time.",
+                llm=self.llm,
+                allow_delegation=False,
+                max_iter=2,
+                max_retry_limit=0,
+                verbose=False,
+            )
+            for i in range(len(people))
+        ]
+
+    def generate(self, prompt):
+        if self.remaining < 1:
+            raise RuntimeError("One call per decision is allowed.")
+        self.remaining -= 1
+        if self.backend is not None:
+            return (
+                str(self.ceiling) if self.backend == "preview" else self.backend(prompt)
+            )
+        self.calls += 1
+        schema = {
+            "type": "object",
+            "properties": {
+                "code": {"type": "string", "enum": self.valid_codes},
+                "statement": {"type": "string"},
+            },
+            "required": ["code", "statement"],
+            "additionalProperties": False,
+        }
+        response = self.client.chat.completions.create(
+            model=MODEL,
+            temperature=0,
+            max_completion_tokens=100,
+            messages=[{"role": "user", "content": prompt}],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "resident_offer",
+                    "strict": True,
+                    "schema": schema,
+                },
+            },
+        )
+        self.tokens += response.usage.total_tokens
+        decision = json.loads(response.choices[0].message.content)
+        self.justification = decision["statement"].strip()[:240]
+        return decision["code"]
+
+    def decide(self, i, info):
+        from crewai import Crew, Task
+
+        self.remaining = 1
+        self.justification = ""
+        self.valid_codes = list(info["allowed_codes"])
+        self.ceiling = info["ceiling"] // 15
+        agent = self.agents[i]
+        task = Task(
+            agent=agent,
+            description=(
+                "Decide for yourself. Durations are in minutes. You prefer a full hour. "
+                "Consider earlier denials and reductions as well as others’ needs. "
+                "Choose the shortest useful duration you will authorize, or withdraw. "
+                "Zero means withdrawal. A positive choice authorizes every duration from that value to ceiling inclusive in 15 minute steps. "
+                "You may hold out for more than your private minimum. Pick ONE listed code. Add a brief first-person explanation of your choice, no private history figures. "
+                "Input: {facts}"
+            ),
+            expected_output="One allowed code and a brief statement. The adapter returns the code for scheduling.",
+        )
+        answer = Crew(
+            agents=[agent], tasks=[task], memory=False, verbose=False, tracing=False
+        ).kickoff(inputs={"facts": json.dumps(info)})
+        return answer.raw.strip()
+
+
+def crew_event(people, history, wh, watts, remembers, crew):
+    """Same initial offer, rounds, disclosure limits, physics and tie-breaks as counteroffers."""
+    start = time.perf_counter()
+    start_tokens, start_calls = crew.tokens, crew.calls
+    first, _ = allocate(
+        people, [[0, 1, 2, 3, 4] for _ in people], wh // 25, watts // 100, True
+    )
+    thresholds = [
+        p.threshold(h, remembers) for p, h in zip(people, history, strict=True)
+    ]
+    messages = [(1, "Mediator", f"{wh} Wh, {watts} W. Each device requests an hour.")]
+    decisions = []
+    choices = []
+    accepted = []
+
+    def ask(i, turn, ceiling):
+        resident = people[i]
+        floor = thresholds[i]
+        codes = [0, *range(floor, ceiling + 1)]
+        # Only public actions cross the resident boundary.
+        facts = dict(
+            round=turn,
+            energy_wh=wh,
+            inverter_w=watts,
+            own_id=i + 1,
+            opening_minutes=[n * 15 for n in first],
+            earliest_min=resident.earliest * 15,
+            deadline_min=resident.deadline * 15,
+            essential=resident.essential,
+            private_minimum_min=floor * 15,
+            ceiling=ceiling * 15,
+            previous_public_replies=[
+                (d["id"], d["authorized_minutes"]) for d in decisions
+            ],
+            allowed_codes={str(k): k * 15 for k in codes},
+        )
+        if remembers:
+            facts["own_history"] = asdict(history[i])
+        raw = crew.decide(i, facts)
+        if raw not in {str(k) for k in codes}:
+            raise ValueError(
+                f"Resident {i+1} gave an invalid authorization. Run discarded."
+            )
+        choice = int(raw)
+        decisions.append(
+            dict(
+                id=i + 1,
+                round=turn,
+                authorized_minutes=15 * choice,
+                ceiling=15 * ceiling,
+            )
+        )
+        if not choice:
+            reply = "I withdraw my request."
+        elif choice == ceiling:
+            reply = f"I will take {choice*15} minutes only."
+        else:
+            reply = f"I can take {choice*15} to {ceiling*15} minutes."
+        if crew.justification:
+            reply += " · " + crew.justification
+        messages.append((turn, resident.name, reply))
+        return [0, *range(choice, ceiling + 1)] if choice else [0]
+
+    for i, (p, n, t) in enumerate(zip(people, first, thresholds)):
+        messages.append(
+            (1, "Mediator", f"{p.name}, your opening offer is {15*n} minutes.")
+        )
+        agreed = n >= t
+        accepted.append(agreed)
+        if agreed:
+            messages.append((1, p.name, f"I accept {n*15} minutes provisionally."))
+            choices.append([0, n])
+        else:
+            messages.append((1, p.name, "That is below my minimum."))
+            choices.append(ask(i, 1, 4))
+    turn = 1
+    if not all(accepted):
+        turn = 2
+        messages.append((2, "Mediator", "Which provisional slots can you shorten?"))
+        for i, ok in enumerate(accepted):
+            if ok:
+                choices[i] = ask(i, 2, first[i])
+    lengths, starts = allocate(people, choices, wh // 25, watts // 100)
+    load = [0] * 8
+    for i, (p, n, t) in enumerate(zip(people, lengths, starts)):
+        if n not in choices[i]:
+            raise ValueError("Unapproved mode")
+        if not n:
+            if accepted[i]:
+                messages.append((turn, "Mediator", p.name + " has no confirmed slot."))
+            continue
+        if n < thresholds[i] or not p.earliest <= t <= p.deadline - n:
+            raise ValueError("Invalid agreement")
+        for slot in range(t, t + n):
+            load[slot] += 100
+        messages.append(
+            (turn, "Scheduler", f"{p.name}: {15*t}–{15*(t+n)} min confirmed.")
+        )
+    if max(load) > watts or sum(load) > 4 * wh:
+        raise ValueError("Power limit exceeded")
+    if all(accepted):
+        messages.append(
+            (1, "Mediator", "All original offers work. No model decision was needed.")
+        )
+    return dict(
+        first=first,
+        lengths=lengths,
+        starts=starts,
+        load=load,
+        messages=messages,
+        thresholds=thresholds,
+        decisions=decisions,
+        calls=crew.calls - start_calls,
+        tokens=crew.tokens - start_tokens,
+        seconds=time.perf_counter() - start,
+        next_state=[h.record(n) for h, n in zip(history, lengths)],
+    )
+
+
+def paired(people, wh, watts, steps, policy, backend=None):
+    if policy not in ("counter", "memory"):
+        raise ValueError("Select a counteroffer policy")
+    if not 1 <= steps <= 12 or not 1 <= len(people) <= 6:
+        raise ValueError("Choose 1–12 outages and 1–6 residents.")
+    crew = ResidentCrew(people, backend)
+    runs = {}
+    for key in ("rules", "crew"):
+        state = [History() for p in people]
+        runs[key] = []
+        for step in range(steps):
+            event = (
+                negotiate(people, state, wh, watts, policy)
+                if key == "rules"
+                else crew_event(people, state, wh, watts, policy == "memory", crew)
+            )
+            runs[key].append(event)
+            state = event["next_state"]
+    return runs

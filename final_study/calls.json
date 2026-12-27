@@ -1,0 +1,401 @@
+[
+  {
+    "mode": "M3",
+    "bytes": 3689,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 833,
+      "completion_tokens": 35,
+      "total_tokens": 868,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 3553,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 791,
+      "completion_tokens": 16,
+      "total_tokens": 807,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 3796,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 832,
+      "completion_tokens": 37,
+      "total_tokens": 869,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 3898,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 862,
+      "completion_tokens": 36,
+      "total_tokens": 898,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 3887,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 877,
+      "completion_tokens": 35,
+      "total_tokens": 912,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 4003,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 900,
+      "completion_tokens": 35,
+      "total_tokens": 935,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 4182,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 957,
+      "completion_tokens": 36,
+      "total_tokens": 993,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 4284,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 987,
+      "completion_tokens": 36,
+      "total_tokens": 1023,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 4283,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 996,
+      "completion_tokens": 36,
+      "total_tokens": 1032,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5-blind",
+    "bytes": 4013,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 901,
+      "completion_tokens": 36,
+      "total_tokens": 937,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 3587,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 816,
+      "completion_tokens": 16,
+      "total_tokens": 832,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 3830,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 857,
+      "completion_tokens": 37,
+      "total_tokens": 894,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 3932,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 887,
+      "completion_tokens": 36,
+      "total_tokens": 923,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 3921,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 902,
+      "completion_tokens": 35,
+      "total_tokens": 937,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 4037,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 927,
+      "completion_tokens": 35,
+      "total_tokens": 962,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 4216,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 982,
+      "completion_tokens": 36,
+      "total_tokens": 1018,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 4318,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 1012,
+      "completion_tokens": 36,
+      "total_tokens": 1048,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 4315,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 1021,
+      "completion_tokens": 35,
+      "total_tokens": 1056,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  },
+  {
+    "mode": "M5",
+    "bytes": 4042,
+    "status": 200,
+    "usage": {
+      "prompt_tokens": 927,
+      "completion_tokens": 35,
+      "total_tokens": 962,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "audio_tokens": 0,
+        "accepted_prediction_tokens": 0,
+        "rejected_prediction_tokens": 0
+      }
+    },
+    "model": "gpt-4o-mini-2024-07-18"
+  }
+]

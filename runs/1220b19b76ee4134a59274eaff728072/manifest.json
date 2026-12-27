@@ -1,0 +1,10 @@
+{
+  "hashes": {
+    "engine.py": "f5ac9687f7aff1f6d48117f55278c322fb24acb31493f1ac7a4891ccbcc2ca70",
+    "flow.py": "1af02d8b7bf2083fec2add52aaf3f42e82385e5d351628af6ae9536e27444eef",
+    "pilot.py": "74fde15020ea5af865926d41dbe387286361d14d0607b5549b9e3ceb441121d1",
+    "study.py": "79d0b56f982500288243eade751dca8dfffefcec5482c4ecb5dd871da97d7618"
+  },
+  "live": true,
+  "transport": "OpenAI structured pilot"
+}

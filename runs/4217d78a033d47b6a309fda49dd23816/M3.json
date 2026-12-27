@@ -1,0 +1,210 @@
+{
+  "outage": {
+    "usable": 250,
+    "reserve": 100,
+    "inverter": 200,
+    "hours": 1,
+    "tasks": [
+      {
+        "resident": "A",
+        "activity": "Study",
+        "watts": 100,
+        "minutes": 60,
+        "earliest": 0,
+        "deadline": 60,
+        "priority": 1,
+        "interruptible": false,
+        "shorter": 30,
+        "eco_watts": 0,
+        "approval": true
+      },
+      {
+        "resident": "B",
+        "activity": "Study",
+        "watts": 100,
+        "minutes": 60,
+        "earliest": 0,
+        "deadline": 60,
+        "priority": 1,
+        "interruptible": false,
+        "shorter": 30,
+        "eco_watts": 0,
+        "approval": true
+      },
+      {
+        "resident": "C",
+        "activity": "Study",
+        "watts": 100,
+        "minutes": 60,
+        "earliest": 0,
+        "deadline": 60,
+        "priority": 1,
+        "interruptible": false,
+        "shorter": 0,
+        "eco_watts": 0,
+        "approval": true
+      }
+    ]
+  },
+  "history": {
+    "A": [
+      3,
+      3,
+      0
+    ],
+    "B": [
+      3,
+      2,
+      1
+    ],
+    "C": [
+      3,
+      1,
+      2
+    ]
+  },
+  "result": {
+    "requests": [
+      {
+        "index": 0,
+        "resident": "A",
+        "eligible": true,
+        "original": null,
+        "proposed": null,
+        "accepted": false,
+        "delivered": null,
+        "approved_modes": [
+          "short"
+        ],
+        "wh": 0.0,
+        "minutes": 0
+      },
+      {
+        "index": 1,
+        "resident": "B",
+        "eligible": true,
+        "original": null,
+        "proposed": {
+          "mode": "short",
+          "slots": [
+            0,
+            1
+          ]
+        },
+        "accepted": true,
+        "delivered": {
+          "mode": "short",
+          "slots": [
+            0,
+            1
+          ]
+        },
+        "approved_modes": [
+          "short"
+        ],
+        "wh": 50.0,
+        "minutes": 30
+      },
+      {
+        "index": 2,
+        "resident": "C",
+        "eligible": true,
+        "original": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "proposed": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "accepted": true,
+        "delivered": {
+          "mode": "full",
+          "slots": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "approved_modes": [],
+        "wh": 100.0,
+        "minutes": 60
+      }
+    ],
+    "ledger": {
+      "A": [
+        4,
+        3,
+        1
+      ],
+      "B": [
+        4,
+        3,
+        0
+      ],
+      "C": [
+        4,
+        2,
+        0
+      ]
+    },
+    "load": [
+      200,
+      200,
+      100,
+      100
+    ],
+    "logs": [
+      [
+        "Single household planner",
+        {
+          "proposals": [
+            {
+              "index": 0,
+              "mode": "short"
+            },
+            {
+              "index": 1,
+              "mode": "short"
+            },
+            {
+              "index": 2,
+              "mode": "full"
+            }
+          ],
+          "explanation": "Short mode reduces time, maintains power efficiency."
+        }
+      ]
+    ],
+    "offers": [
+      [
+        0,
+        "short"
+      ],
+      [
+        1,
+        "short"
+      ]
+    ],
+    "changed": true,
+    "rejections": 0,
+    "minimum": 0.5,
+    "jain": 0.9696969696969697,
+    "completion": 0.6666666666666666,
+    "full": 0.3333333333333333,
+    "essential": null,
+    "tokens": 601,
+    "rounds": 1
+  }
+}
