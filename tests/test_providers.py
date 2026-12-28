@@ -12,12 +12,17 @@ from web.simulation import simulate
 
 HOME = dict(
     name="Test",
-    people=[
-        dict(name=n, device="PC", watts=100, minimum=m, earliest=0, deadline=120)
-        for n, m in [("Sara", 30), ("Ahmed", 60)]
+    people=[dict(name="Sara", role="Student"), dict(name="Ahmed", role="")],
+    appliances=[
+        dict(name="TV", owner=n, watts=100, minutes=120, priority=1, shorter=60)
+        for n in ("Sara", "Ahmed")
     ],
 )
-CASE = dict(name="Test", wh=150, reserve=0, watts=100, steps=1, policy="counter")
+# Too little energy for either full request, so each resident is asked in both rounds.
+CASE = dict(
+    name="Test", start="18:00", hours=2, steps=1, battery_wh=200, depth=100,
+    efficiency=100, reserve_wh=0, recharge_wh=200, inverter=1000, surge=1000,
+)
 
 
 def error(kind, status, headers=None):
@@ -29,7 +34,7 @@ def error(kind, status, headers=None):
 def groq(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-only")
     monkeypatch.setenv("POWERWISE_ALLOW_PAID", "1")
-    log = N(clients=[], calls=[], errors=[], sleeps=[], content=None)
+    log = N(clients=[], calls=[], errors=[], sleeps=[], content=None, accept=True)
 
     class Client:
         def __init__(self, **kwargs):
@@ -40,8 +45,10 @@ def groq(monkeypatch):
             log.calls.append(kwargs)
             if log.errors:
                 raise log.errors.pop(0)
-            codes = kwargs["response_format"]["json_schema"]["schema"]["properties"]["code"]["enum"]
-            text = log.content or json.dumps(dict(code=codes[1], statement="Fine."))
+            fields = kwargs["response_format"]["json_schema"]["schema"]["properties"]
+            ids = fields["accept"]["items"]["enum"]
+            reply = dict(accept=ids if log.accept else [], statement="Fine.")
+            text = log.content or json.dumps(reply)
             return N(usage=N(total_tokens=9), choices=[N(message=N(content=text))])
 
     monkeypatch.setattr(openai, "OpenAI", Client)
@@ -56,7 +63,9 @@ def test_groq_run(groq):
     assert groq.clients[0]["api_key"] == "test-only"
     assert [c["model"] for c in groq.calls] == ["openai/gpt-oss-20b"] * 2
     assert groq.calls[0]["max_completion_tokens"] == 512
-    assert result["results"]["crew"][0]["lengths"] == (2, 4)
+    event = result["results"]["crew"][0]
+    assert [x["status"] for x in event["results"]] == ["short", "short"]
+    assert event["calls"] == 2 and event["tokens"] == 18
     assert "test-only" not in json.dumps(result)
     assert "Sara" not in str(groq.calls)
 
@@ -83,10 +92,25 @@ def test_short_rate_limit_retries_once(groq):
     assert groq.sleeps == [3] and len(groq.calls) == 3
 
 
+def test_malformed_reply_is_retried_once(groq):
+    bad = error(openai.BadRequestError, 400)
+    bad.body = {"code": "json_validate_failed"}
+    groq.errors.append(bad)
+    simulate(HOME, CASE, "live")
+    assert len(groq.calls) == 3
+
+
 def test_truncated_reply(groq):
     groq.content = '{"code":'
     with pytest.raises(ValueError, match="incomplete reply"):
         simulate(HOME, CASE, "live")
+
+
+def test_refusal_reaches_the_schedule(groq):
+    groq.accept = False
+    event = simulate(HOME, CASE, "live")["results"]["crew"][0]
+    assert [x["status"] for x in event["results"]] == ["full", "deferred"]
+    assert event["calls"] == 4
 
 
 def test_pacing(groq):

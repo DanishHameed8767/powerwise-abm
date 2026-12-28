@@ -33,14 +33,31 @@ function portrait(i) {
   return `<svg class=face viewBox="0 0 80 80" style="background:${["#ffdbac", "#bce5ff", "#ffd2de", "#acebdb"][i]}"><defs><clipPath id="cut"><circle cx="40" cy="40" r="40"/></clipPath></defs><g clip-path="url(#cut)">${i % 2 ? "" : '<rect x="14" y="8" width="52" height="62" rx="25" fill="' + hair + '"/>'}<path fill="${["#8654ef", "#287ad3", "#ea596c", "#098e86"][i]}" d="M6 84Q9 57 40 57T74 84"/><rect x="33" y="46" width="14" height="20" rx="7" fill="${skin}"/><ellipse cx="40" cy="35" rx="20" ry="23" fill="${skin}"/><path fill="${hair}" d="${["M18 40Q10 6 40 7T62 40Q55 34 47 19Q37 33 18 40", "M19 38Q4 0 41 7Q69 0 60 39L54 23Q31 31 23 24Z", "M17 38Q9 11 35 9Q58 0 65 40Q43 36 36 18Q28 33 17 38", "M19 38Q6 19 20 14Q24 0 37 8Q47 -2 53 9Q72 12 60 37L55 24Q38 29 25 23Z"][i]}"/><g fill="#291d2a"><circle cx="32" cy="37" r="2"/><circle cx="48" cy="37" r="2"/></g><path d="M35 46Q40 51 45 46" fill="none" stroke="#9d4333" stroke-width="2" stroke-linecap="round"/>${i == 1 || i == 2 ? '<path d="M24 34h13v6q-6 8-13 0ZM43 34h13v6q-6 8-13 0ZM37 36h6" stroke="#342434" stroke-width="1.7" fill="none"/>' : ""}</g></svg>`;
 }
 
+// Playback facts for runs saved by the earlier one-hour model.
+function oneHourPlayback() {
+  const { lengths, starts } = eventData,
+    on = (i, t) => lengths[i] && t >= starts[i] && t < starts[i] + lengths[i];
+  return {
+    slots: 8,
+    capacity: current.scenario.wh,
+    served: lengths.filter(Boolean).length,
+    asked: names.length,
+    planned: (i) => lengths[i] > 0,
+    watts: (i, t) => (on(i, t) ? current.home.people[i].watts : 0),
+    later: (i, t) => t < starts[i],
+    running: (t) => names.filter((_, i) => on(i, t)),
+    time: (t) => t * 15 + " min",
+  };
+}
 let step = 0,
   timer = null,
   speed = 1,
   eventData,
   delivery,
-  last;
+  last,
+  plan;
 function stop() {
-  clearInterval(timer);
+  clearTimeout(timer);
   timer = null;
 }
 function player() {
@@ -48,8 +65,10 @@ function player() {
   eventData = current.results[model][turn];
   names = current.home.people.map((p) => p.name);
   delivery = eventData.messages.length;
-  last = delivery + 8;
+  last = delivery + (realistic() ? eventData.load.length : 8);
   step = Math.min(step, last);
+  if (realistic()) return householdPlayer();
+  plan = oneHourPlayback();
   $("#stage").innerHTML =
     `<div class=grid><section><div class="row cap"><h2 class=flex>${icon("network")}<span id="title"></span></h2><button class=switch onclick="changeView()"></button><span class=pill id=phase></span></div><div class=map></div>
 <div class="flex controls"><button class=primary id=play onclick="toggle()"></button><button title="Previous step" aria-label="Previous step" onclick="seek(step-1)">${icon("back")}</button><button title="Next step" aria-label="Next step" onclick="seek(step+1)">${icon("next")}</button><input aria-label="Simulation progress" type=range min=0 max=${last} oninput="seek(+this.value)"><small id=count></small><select aria-label="Playback speed" onchange="speed=+this.value;if(timer){stop();toggle()}">${[0.5, 1, 1.5, 2].map((v) => "<option " + (v == speed ? "selected" : "") + ' value="' + v + '">' + v + "×</option>").join("")}</select></div></section>
@@ -65,11 +84,19 @@ function toggle() {
   if (timer) stop();
   else {
     if (step === last) step = 0;
-    timer = setInterval(() => {
+    const tick = () => {
       step++;
       if (step >= last) stop();
+      else queueStep();
       paint();
-    }, 3100 / speed);
+    };
+    // Reading takes longer than watching 15 minutes of power go by.
+    const queueStep = () =>
+      (timer = setTimeout(
+        tick,
+        (realistic() && step >= delivery ? 1200 : 3100) / speed,
+      ));
+    queueStep();
   }
   paint();
 }
@@ -98,13 +125,12 @@ function changeView() {
   paint();
 }
 function paint() {
+  if (realistic()) return paintHousehold();
   let t = step - delivery,
     log = eventData.messages
       .slice(0, step + 1)
       .map(([round, role, m]) => [names.indexOf(role), m, role, round]);
-  let speaker = log.at(-1)[0],
-    start = eventData.starts,
-    dur = eventData.lengths;
+  let speaker = log.at(-1)[0];
   let used =
       eventData.load.slice(0, Math.max(t, 0)).reduce((a, b) => a + b, 0) / 4,
     watts = eventData.load[t] || 0;
@@ -145,21 +171,21 @@ function paint() {
       [75, 50],
     ];
   pos.slice(0, names.length).forEach(([x, y], i) => {
-    let run = dur[i] > 0 && t >= start[i] && t < start[i] + dur[i],
+    let run = t >= 0 && plan.watts(i, t) > 0,
       lit = t < 0 ? speaker === i : run;
 
     links += `<path d="M${x} ${y} H${x < 50 ? 36 : 64} Q${x < 50 ? 40 : 60} ${y} ${x < 50 ? 40 : 60} ${y < 50 ? y + 6 : y - 6} V50 H50" stroke="${lit ? (t >= 0 ? "#008565" : "#7353ff") : "#b2b9d2"}" fill="none" vector-effect="non-scaling-stroke" stroke-width="${lit ? 3 : 2}" stroke-dasharray="${lit ? "10 6" : "5 6"}" class="${lit ? "flow" : ""}"/>`;
     let status =
       t >= 0
-        ? !dur[i]
+        ? !plan.planned(i)
           ? "Deferred"
           : run
-            ? "Using " + current.home.people[i].watts + " W"
-            : t < start[i]
+            ? "Using " + plan.watts(i, t) + " W"
+            : plan.later(i, t)
               ? "Waiting"
               : "Finished"
         : step === delivery - 1
-          ? dur[i]
+          ? plan.planned(i)
             ? "Scheduled"
             : "Deferred"
           : lit
@@ -198,28 +224,26 @@ function paint() {
     .querySelectorAll(".tag b")
     .forEach((b, i) => (b.textContent = names[i]));
   $("#phase").textContent =
-    t === 8
+    t === plan.slots
       ? "Complete"
       : t >= 0
         ? "Power delivery"
         : step === delivery - 1
           ? "Schedule"
           : "Negotiating";
-  $("#round").textContent = t >= 0 ? t * 15 + " min" : "Round " + log.at(-1)[3];
+  $("#round").textContent = t >= 0 ? plan.time(t) : "Round " + log.at(-1)[3];
   if (t >= 0) {
-    const active = names.filter(
-      (_, i) => dur[i] && t >= start[i] && t < start[i] + dur[i],
-    );
+    const active = plan.running(t);
     log.push([
       -1,
-      t === 8
+      t === plan.slots
         ? "Outage complete. " +
-          dur.filter(Boolean).length +
+          plan.served +
           " of " +
-          names.length +
+          plan.asked +
           " served."
         : active.length
-          ? "Supplying " + active.join(" and ") + " for 15 minutes."
+          ? "Supplying " + active.join(", ") + " for 15 minutes."
           : "No devices scheduled this interval.",
       "Battery",
       0,
@@ -247,7 +271,7 @@ function paint() {
   $("#count").textContent = step + 1 + " / " + (last + 1);
   $(".controls input").value = step;
   $(".metrics").innerHTML = [
-    ["battery", "Battery remaining", current.scenario.wh - used + " Wh"],
+    ["battery", "Battery remaining", plan.capacity - used + " Wh"],
     ["bolt", "Power draw", watts + " W"],
     ["users", "Resident agents", names.length],
     ["bot", "Agent model", model === "rules" ? "Rule-based" : "CrewAI"],

@@ -15,16 +15,36 @@ This is a local, single-workspace application. The database contains names and t
 
 ## Supervisor demonstration
 
-1. Open Simulation. Press Play or step forward to a reply. The speaker lights up. Switch to Show network and back while playing. Jump to power delivery, then advance 15 minutes to see the battery fall. Device times are minutes after the outage starts.
-2. Choose Households. Duplicate the sample, rename a resident, change their device wattage, then save. A household has one device request per resident, up to six. Everyone requests 60 continuous minutes. Minimum is the shortest useful uninterrupted time. Earliest start and deadline are offsets from outage start. Essential requests receive priority in the allocation score.
-3. Duplicate an outage scenario and choose Household mode for custom wattages. Study mode fixes every device at 100 W. Battery capacity is in Wh. The reserve is excluded before negotiating. Peak power in W limits simultaneous devices. Each two-hour outage has eight intervals. Set three outages and the memory policy for a history example.
-4. New simulation → select the household and scenario → Compare both → Run & save. Choose a model or outage in the toolbar. Each outage begins with the same capacity and the same requests. History evolves separately per engine within that saved run. Rule-only runs can also explore the other scheduling baselines.
-5. View results to inspect matching schedules, conversation, served requests, utilization, repeat cuts, denial streaks and Jain fairness. Equal allocations have an index of 1. The index is undefined if no one gets service. Export JSON includes full input snapshots and decisions. CSV contains per-outage metrics.
-6. Run history reopens saved runs even after their input records are changed or deleted. Deleting a saved run deletes its snapshot. Recorded experiments offers all 24 pairs, the matched service comparison, and task replay. Click Run CrewAI with saved replies. This executes the resident tasks with archived decisions and verifies durations, starts, device loads and choices against the original. Use the engine selector to switch between schedules.
+1. Open Simulation. Press Play to follow the negotiation, then jump to power delivery. Times are clock times. Each step is 15 minutes. The home view shows what each appliance is promised after every message, then what is running. The replay ends with a plain-language result beside the conversation, compared with the other version if the run has one. The four numbered steps jump between requests, negotiation, plan and delivery.
+2. Choose Households. A home has up to six residents and 16 appliances. Each appliance has an owner or is Shared, a wattage, a running time, a priority, a time window and optional alternatives: a shorter time, a low setting, or separate intervals. Motors can have a start-up surge.
+3. Edit an outage scenario to set its start, length and number of outages, and the battery, inverter and recharge. Usable energy is battery x safe share x inverter efficiency, minus the emergency reserve.
+4. New simulation, then choose fixed rules, or fixed rules and live AI. Both begin with the same first outage. Battery charge and service history then evolve separately.
+5. View results compares critical needs met, requests served, energy, fairness between residents and appliances that never ran. Export JSON or CSV from there.
+6. Run history also opens runs from the earlier one-hour model and the 24 recorded study pairs. Households saved by the earlier model remain in the database but are not listed.
+
+## How the household model decides
+
+1. The scheduler tries every request in full. If all possible requests fit, nobody is asked anything.
+2. Otherwise the mediator names what has no power and asks residents which of their own alternatives they offer. There are at most two rounds.
+3. Rule-based residents offer changes to flexible appliances first. In round two they offer changes to important ones, and to a critical one only if it would otherwise fail. AI residents choose for themselves.
+4. Shared appliances follow one fixed house rule for both resident types.
+5. The scheduler serves critical, then important, then flexible requests. It favours residents with a lower service record when fairness is on, then prefers more requests served and more full requests. It enforces energy, continuous power, surge, time windows and consent.
+
+The example wattages are typical values, not measurements. The battery model leaves out ageing, temperature and discharge rate. This is a simulation. Do not use it to plan power for medical equipment.
+
+## Say what you need
+
+Pick a resident and type a sentence such as "I have an exam at 8 and my laptop is nearly dead". Live AI turns it into an appliance, a time and a priority. Nothing is saved until the person confirms the form, where every value can be edited and guessed values are listed. The confirmed request is saved to the household, and fixed rules can run a new simulation straight away. This feature needs an AI key and sends the sentence to the configured AI service.
+
+AI can misjudge a request. In testing it marked a cricket match as critical because the sentence demanded it, so check the priority before confirming.
+
+## Play as a resident
+
+Choose one person and make that person's decisions during the first outage of the scenario. The other residents follow fixed rules or live AI. The result card compares the outcome with the same outage decided entirely by rules, and the run is kept in Run history. No AI key is needed when the others use rules.
 
 ## Agent provenance
 
-The default local pairing uses the existing rules and the actual CrewAI resident roles, tasks and shared scheduler. The preview adapter picks the longest permitted duration when a model decision is needed. Preview outcomes measure scripted behavior only. Recorded study outcomes are the original GPT-4o mini decisions on the 24 matched study households. Each is one outage per household. The rules and offline preview cost zero provider calls. Historical counts refer to the original collection.
+Rule-based runs make no provider calls. Live runs use one CrewAI agent per resident. The provider receives appliance details and each resident's situation, not names. Recorded study outcomes are the original GPT-4o mini decisions from the earlier one-hour model. They say nothing about the realistic household model, which needs its own experiment.
 
 Live inference is disabled by default. To enable it, copy .env.example to .env, fill in one key, keep POWERWISE_ALLOW_PAID=1 and restart the server. POWERWISE_PROVIDER selects groq (gpt-oss-20b), gemini or openai. Process environment variables override .env. The free-tier providers are paced to nine requests per rolling minute, so a run with many conflicts can pause. A live run stores its model name and must not be pooled with the recorded GPT-4o mini study. Leave the key blank for the offline demonstration. Do not share key files or household exports.
 

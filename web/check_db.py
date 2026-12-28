@@ -19,11 +19,11 @@ def check(client):
         ids[kind] = res.json()["id"]
         data["name"] = "Edited " + kind
         if kind == "homes":
-            data["people"][0]["watts"] = 145
+            data["appliances"][0]["watts"] = 145
         else:
-            data["study"] = False
+            data["hours"] = 3
         assert client.put(f"/api/{kind}/{ids[kind]}", json=data).status_code == 200
-    payload = dict(home=ids["homes"], scenario=ids["cases"], engine="both")
+    payload = dict(home=ids["homes"], scenario=ids["cases"], engine="rules")
     res = client.post("/api/runs", json=payload)
     assert res.status_code == 201, res.text
     key = res.json()["id"]
@@ -33,9 +33,11 @@ def check(client):
         assert client.delete(url).status_code == 404
     assert client.post("/api/runs", json=payload).status_code == 404
     run = client.get(f"/api/runs/{key}").json()
-    assert run["home"]["people"][0]["watts"] == 145
+    assert run["home"]["appliances"][0]["watts"] == 145
     assert run["scenario"]["name"] == "Edited cases"
-    assert set(run["results"]) == {"rules", "crew"}
+    assert set(run["results"]) == {"rules"} and run["mode"] == "household"
+    assert client.get("/api/library").json()["runs"][0]["mode"] == "household"
+    assert client.post("/api/homes", json={"name": "x", "people": []}).status_code == 422
     assert client.delete(f"/api/runs/{key}").status_code == 204
     assert client.get(f"/api/runs/{key}").status_code == 404
 

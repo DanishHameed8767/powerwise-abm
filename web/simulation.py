@@ -1,118 +1,265 @@
-"""Run an immutable outage scenario without giving the browser provider credentials."""
+"""Household inputs and saved runs. The browser never receives provider credentials."""
 
-from dataclasses import dataclass
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from powerwise.residents import Resident, History, negotiate
-from powerwise.crew_residents import ResidentCrew, crew_event
 from powerwise.evidence import read_study
+from powerwise.household import SHARED, Pause, rule_decide, run_outages
 from powerwise.providers import live_allowed, live_provider
+
+RESERVED = {"mediator", "scheduler", "battery", SHARED.casefold()}
 
 
 class Form(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid", strict=True)
 
 
-class Device(Form):
+class Person(Form):
     name: str = Field(min_length=1, max_length=24)
-    device: str = Field(min_length=1, max_length=32)
+    role: str = Field(default="", max_length=80)
+
+
+class Appliance(Form):
+    name: str = Field(min_length=1, max_length=32)
+    owner: str = Field(min_length=1, max_length=24)
     watts: int = Field(ge=1, le=10000)
-    minimum: int = Field(ge=15, le=60, multiple_of=15)
-    earliest: int = Field(ge=0, le=60, multiple_of=15)
-    deadline: int = Field(ge=60, le=120, multiple_of=15)
-    essential: bool = False
+    minutes: int = Field(ge=15, le=720, multiple_of=15)
+    priority: int = Field(ge=1, le=3)
+    earliest: int = Field(default=0, ge=0, le=705, multiple_of=15)
+    deadline: int = Field(default=720, ge=15, le=720, multiple_of=15)
+    interruptible: bool = False
+    # Zero means the resident has no such alternative.
+    shorter: int = Field(default=0, ge=0, le=705, multiple_of=15)
+    eco_watts: int = Field(default=0, ge=0, le=10000)
+    surge: int = Field(default=0, ge=0, le=30000)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if self.deadline - self.earliest < self.minutes:
+            raise ValueError(f"{self.name}: the time window is shorter than the running time.")
+        if self.shorter >= self.minutes:
+            raise ValueError(f"{self.name}: the shortest useful time must be below the full time.")
+        if self.eco_watts >= self.watts:
+            raise ValueError(f"{self.name}: the low setting must use less power.")
+        if self.surge and self.surge < self.watts:
+            raise ValueError(f"{self.name}: the start-up surge cannot be below the running power.")
+        return self
 
 
 class Household(Form):
     name: str = Field(min_length=1, max_length=60)
-    people: list[Device] = Field(min_length=1, max_length=6)
+    people: list[Person] = Field(min_length=1, max_length=6)
+    appliances: list[Appliance] = Field(min_length=1, max_length=16)
 
     @model_validator(mode="after")
-    def validate_people(self):
+    def consistent(self):
         names = [p.name.casefold() for p in self.people]
-        if len(set(names)) != len(names) or set(names) & {"scheduler", "mediator"}:
-            raise ValueError("Use distinct names other than Mediator and Scheduler.")
-        if any(p.deadline - p.earliest < 60 for p in self.people):
-            raise ValueError("Allow a full hour between earliest start and deadline.")
+        if len(set(names)) != len(names) or set(names) & RESERVED:
+            raise ValueError(
+                "Give residents distinct names other than Mediator, Scheduler, Battery and Shared."
+            )
+        owners = {p.name for p in self.people} | {SHARED}
+        for a in self.appliances:
+            if a.owner not in owners:
+                raise ValueError(f"{a.name}: choose a resident or Shared as the owner.")
+        labels = [(a.owner, a.name.casefold()) for a in self.appliances]
+        if len(set(labels)) != len(labels):
+            raise ValueError("Give each owner's appliances distinct names.")
         return self
 
 
 class Scenario(Form):
     name: str = Field(min_length=1, max_length=60)
-    wh: int = Field(ge=0, le=100000)
-    reserve: int = Field(ge=0, le=100000)
-    watts: int = Field(ge=1, le=100000)
+    start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    hours: int = Field(ge=1, le=12)
     steps: int = Field(ge=1, le=12)
-    policy: Literal["memory", "counter", "direct", "once", "informed", "refill"]
-    study: bool = True
+    battery_wh: int = Field(ge=1, le=100000)
+    depth: int = Field(ge=10, le=100)
+    efficiency: int = Field(ge=50, le=100)
+    reserve_wh: int = Field(ge=0, le=100000)
+    recharge_wh: int = Field(ge=0, le=100000)
+    inverter: int = Field(ge=1, le=100000)
+    surge: int = Field(ge=1, le=300000)
+    fairness: bool = True
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if self.surge < self.inverter:
+            raise ValueError("The surge limit cannot be below the continuous limit.")
+        return self
 
 
 class Request(Form):
     home: int
     scenario: int
-    engine: Literal["rules", "crew", "both", "live"]
+    engine: Literal["rules", "live"]
 
 
-@dataclass(frozen=True)
-class ApplianceResident(Resident):
-    watts: int = 100
+class Words(Form):
+    home: int
+    scenario: int
+    person: str = Field(min_length=1, max_length=24)
+    text: str = Field(min_length=3, max_length=400)
+
+
+class Decision(Form):
+    person: str = Field(min_length=1, max_length=24)
+    accept: list[str] = Field(max_length=32)
+    reason: str = Field(default="", max_length=240)
+    tokens: int = Field(default=0, ge=0)
+
+
+class Play(Form):
+    home: int
+    scenario: int
+    person: str = Field(min_length=1, max_length=24)
+    others: Literal["rules", "live"]
+    decisions: list[Decision] = Field(default=[], max_length=12)
+
+
+def example():
+    """Typical nameplate values. Replace them with the labels on real appliances."""
+
+    def item(name, owner, watts, minutes, priority, **more):
+        return dict(
+            name=name, owner=owner, watts=watts, minutes=minutes, priority=priority, **more
+        )
+
+    home = Household(
+        name="Hameed household",
+        people=[
+            dict(name="Sara", role="University student with an exam tomorrow"),
+            dict(name="Ahmed", role="Works from home with evening calls"),
+            dict(name="Zoya", role="School student, homework is done"),
+            dict(name="Ali", role="Handles the laundry and ironing"),
+        ],
+        appliances=[
+            item("Wi-Fi router", SHARED, 10, 240, 3),
+            item("LED lights", SHARED, 40, 240, 3, eco_watts=20),
+            item("Fridge", SHARED, 150, 120, 2, shorter=60, interruptible=True, surge=600),
+            item("Water pump", SHARED, 750, 15, 2, surge=1800),
+            item("Exam laptop", "Sara", 65, 120, 3, deadline=180, shorter=90),
+            item("Fan", "Sara", 75, 240, 2, eco_watts=40),
+            item("Work laptop", "Ahmed", 65, 180, 2, shorter=120),
+            item("Fan", "Ahmed", 75, 240, 2, eco_watts=40),
+            item("TV", "Zoya", 100, 120, 1, shorter=60, interruptible=True),
+            item("Tablet charger", "Zoya", 20, 90, 1, interruptible=True),
+            item("Washing machine", "Ali", 400, 60, 1, shorter=30, surge=900),
+            item("Iron", "Ali", 1000, 15, 1),
+        ],
+    )
+    scenario = Scenario(
+        name="Evening load-shedding",
+        start="18:00",
+        hours=4,
+        steps=3,
+        battery_wh=3600,
+        depth=50,
+        efficiency=85,
+        reserve_wh=0,
+        recharge_wh=1200,
+        inverter=1200,
+        surge=2400,
+    )
+    return home, scenario
 
 
 def simulate(home, scenario, engine):
     if engine == "live" and not live_allowed():
-        raise ValueError(
-            "Provider disabled. Use offline preview or the recorded study."
-        )
+        raise ValueError("Live AI is disabled. Use the rules or a saved run.")
     house = Household.model_validate(home)
     case = Scenario.model_validate(scenario)
-    if case.reserve > case.wh:
-        raise ValueError("Reserve exceeds battery capacity.")
-    if case.study and any(p.watts != 100 for p in house.people):
-        raise ValueError(
-            "Study mode requires 100 W appliances. Choose household mode for custom loads."
-        )
-    if engine != "rules" and case.policy not in ("counter", "memory"):
-        raise ValueError("CrewAI requires counteroffers with or without memory.")
-    people = [
-        ApplianceResident(
-            p.name,
-            p.minimum // 15,
-            p.earliest // 15,
-            p.deadline // 15,
-            p.essential,
-            p.watts,
-        )
-        for p in house.people
-    ]
-    wh = case.wh - case.reserve
     provider = live_provider() if engine == "live" else None
-    results = {}
-    for model in ["rules", "crew"] if engine in ("both", "live") else [engine]:
-        # A non-null backend bypasses client construction, including when a project key exists.
-        crew = (
-            ResidentCrew(people, provider=provider)
-            if provider and model == "crew"
-            else ResidentCrew(people, backend="preview")
-            if model == "crew"
-            else None
+    results = {"rules": run_outages(house, case)}
+    if provider:
+        from powerwise.crew_residents import HouseholdCrew
+
+        results["crew"] = run_outages(
+            house, case, crew=HouseholdCrew(house.people, provider=provider)
         )
-        history = [History() for _ in people]
-        results[model] = []
-        for _ in range(case.steps):
-            if crew:
-                event = crew_event(
-                    people, history, wh, case.watts, case.policy == "memory", crew
-                )
-            else:
-                event = negotiate(people, history, wh, case.watts, case.policy)
-            history = event.pop("next_state")
-            results[model].append(event)
     return dict(
-        home=home,
-        scenario=scenario,
+        mode="household",
+        home=house.model_dump(),
+        scenario=case.model_dump(),
         results=results,
-        source="live" if engine == "live" else "offline",
+        source="live" if provider else "offline",
         model=provider.label if provider else None,
+    )
+
+
+def understand(home, scenario, person, text):
+    from powerwise.assistant import interpret
+
+    if not live_allowed():
+        raise ValueError("Live AI is disabled. Edit the household form instead.")
+    house = Household.model_validate(home).model_dump()
+    case = Scenario.model_validate(scenario).model_dump()
+    if person not in [p["name"] for p in house["people"]]:
+        raise ValueError("Choose a resident of this household.")
+    result = interpret(house, case, person, text, live_provider())
+    for change in result["changes"]:
+        Appliance.model_validate(change["after"])
+    return result
+
+
+def play(home, scenario, request):
+    """Advance one outage until the person must decide, or return the finished run.
+
+    Earlier decisions come back with each request, so AI residents are never asked twice.
+    """
+    if request.others == "live" and not live_allowed():
+        raise ValueError("Live AI is disabled. Let the others follow fixed rules.")
+    house = Household.model_validate(home)
+    case = Scenario.model_validate(dict(scenario, steps=1))
+    names = [p.name for p in house.people]
+    if request.person not in names:
+        raise ValueError("Choose a resident of this household.")
+    provider = live_provider() if request.others == "live" else None
+    log, used, crew = list(request.decisions), 0, None
+
+    def decide(number, facts):
+        nonlocal used, crew
+        name = names[number]
+        human = name == request.person
+        if not human and not provider:
+            return rule_decide(number, facts)
+        if used == len(log):
+            if human:
+                raise Pause(number, facts)
+            if crew is None:
+                from powerwise.crew_residents import HouseholdCrew
+
+                crew = HouseholdCrew(house.people, provider=provider)
+            before = crew.tokens
+            accept, reason = crew.decide(number, facts)
+            log.append(
+                Decision(person=name, accept=accept, reason=reason, tokens=crew.tokens - before)
+            )
+        entry = log[used]
+        if entry.person != name:
+            raise ValueError("The decisions are out of order. Start the game again.")
+        used += 1
+        return entry.accept, entry.reason
+
+    try:
+        events = run_outages(house, case, decide)
+    except Pause as pause:
+        return dict(
+            waiting=True,
+            facts=pause.facts,
+            messages=pause.messages,
+            decisions=[d.model_dump() for d in log],
+        )
+    ai = [d for d in log if d.person != request.person]
+    events[0].update(calls=len(ai), tokens=sum(d.tokens for d in ai))
+    return dict(
+        mode="household",
+        home=house.model_dump(),
+        scenario=case.model_dump(),
+        results={"rules": run_outages(house, case), "you": events},
+        source="live" if provider else "offline",
+        model=provider.label if provider else None,
+        player=request.person,
+        asked=any(d.person == request.person for d in log),
     )
 
 

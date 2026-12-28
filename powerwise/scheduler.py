@@ -17,6 +17,7 @@ class Activity(BaseModel):
     shorter: int = 0
     eco_watts: int = 0
     approval: bool = True
+    surge: int = 0  # Start-up watts of a motor. Zero means no surge.
 
     @model_validator(mode="after")
     def check(self):
@@ -40,6 +41,7 @@ class Outage(BaseModel):
     reserve: int = Field(ge=0)
     inverter: int = Field(gt=0)
     hours: int = Field(ge=1, le=24)
+    surge: int = 0  # Momentary inverter limit. Zero disables the check.
     tasks: list[Activity] = Field(min_length=1, max_length=30)
 
     @property
@@ -47,8 +49,12 @@ class Outage(BaseModel):
         return max(0, self.usable - self.reserve)
 
 
+def extra_surge(request):
+    return max(0, request.surge - request.watts)
+
+
 @lru_cache(maxsize=512)
-def variants(raw, hours, inverter, budget):
+def variants(raw, hours, inverter, budget, surge=0):
     request = Activity.model_validate_json(raw)
     result = {}
     for name, w, m in [
@@ -60,6 +66,7 @@ def variants(raw, hours, inverter, budget):
             w
             and m
             and w <= inverter
+            and (not surge or w + extra_surge(request) <= surge)
             and w * m <= 60 * budget
             and request.earliest + m <= min(hours * 60, request.deadline)
         ):
@@ -70,7 +77,11 @@ def variants(raw, hours, inverter, budget):
 def options(outage):
     return [
         variants(
-            request.model_dump_json(), outage.hours, outage.inverter, outage.budget
+            request.model_dump_json(),
+            outage.hours,
+            outage.inverter,
+            outage.budget,
+            outage.surge,
         )
         for request in outage.tasks
     ]
@@ -92,6 +103,7 @@ def update(history, outage, plan):
 
 def validate(outage, plan):
     load = [0] * (4 * outage.hours)
+    extra = [0] * len(load)
     for request, variants_for_request, allocation in zip(
         outage.tasks, options(outage), plan, strict=True
     ):
@@ -109,16 +121,21 @@ def validate(outage, plan):
             raise ValueError("Invalid schedule")
         for t in slots:
             load[t] += w
+            extra[t] = max(extra[t], extra_surge(request))
     if max(load) > outage.inverter or sum(load) > 4 * outage.budget:
         raise ValueError("Physical limit exceeded")
+    if outage.surge and max(map(sum, zip(load, extra))) > outage.surge:
+        raise ValueError("Surge limit exceeded")
     return load
 
 
-def schedule(outage, history, allowed=None, fixed=False):
+def schedule(outage, history, allowed=None, fixed=False, notes=None):
     """Return one allocation or None per request, preserving input order.
 
     With allowed=None only original modes are selectable. A set adds authorized
     (request index, mode) pairs. An empty history disables the fairness objective.
+    Passing a notes list accepts the best plan found when only the comfort steps
+    (full sessions, order, early starts) cannot be proven optimal, and records them.
     """
     model = cp_model.CpModel()
     loads = [[] for _ in range(4 * outage.hours)]
@@ -156,19 +173,54 @@ def schedule(outage, history, allowed=None, fixed=False):
         choices.append(modes)
     for row in loads:
         model.Add(sum(row) <= outage.inverter)
+    if outage.surge:
+        # Motors may restart at any time in a slot, but the inverter starts them one by one.
+        for request, modes in zip(outage.tasks, choices):
+            if extra_surge(request):
+                for t, row in enumerate(loads):
+                    on = [flags[t] for _, flags in modes.values() if t in flags]
+                    if on:
+                        model.Add(
+                            sum(row) + extra_surge(request) * sum(on) <= outage.surge
+                        )
     # Each slot lasts 1/4 hour. Scaling the Wh budget keeps coefficients integral.
     model.Add(sum(map(sum, loads)) <= 4 * outage.budget)
+    # The same limit per request. Redundant, but it lets the solver prove optimality quickly.
+    model.Add(
+        sum(
+            w * n * modes[name][0]
+            for variants_for_request, modes in zip(options(outage), choices)
+            for name, (w, n) in variants_for_request.items()
+            if name in modes
+        )
+        <= 4 * outage.budget
+    )
     solver = cp_model.CpSolver()
     solver.parameters.num_search_workers = 1
     solver.parameters.max_time_in_seconds = 4
+    if notes is not None:
+        # Work-based limits stop at the same point on every run. Wall time is a backstop.
+        solver.parameters.max_deterministic_time = 2
+        solver.parameters.max_time_in_seconds = 15
 
-    def maximize(expr):
+    def maximize(expr, comfort=None):
         model.Maximize(expr)
-        if solver.Solve(model) != cp_model.OPTIMAL:
-            raise ValueError(
-                "No proven optimum within time limit. Reduce scenario size."
-            )
+        status = solver.Solve(model)
+        if status != cp_model.OPTIMAL:
+            if notes is None or not comfort or status != cp_model.FEASIBLE:
+                raise ValueError(
+                    "No proven optimum within time limit. Reduce scenario size."
+                )
+            notes.append(comfort)
         model.Add(expr == solver.Value(expr))
+        if notes is not None:
+            # Continue from the plan just found instead of searching from scratch.
+            model.ClearHints()
+            for modes in choices:
+                for selected, flags in modes.values():
+                    model.AddHint(selected, solver.Value(selected))
+                    for x in flags.values():
+                        model.AddHint(x, solver.Value(x))
 
     # Each optimization locks its best score before the next tie-break.
     if fixed:
@@ -235,15 +287,16 @@ def schedule(outage, history, allowed=None, fixed=False):
                 )
             )
     maximize(sum(active))
-    maximize(sum(originals))
-    maximize(sum((len(active) - i) * x for i, x in enumerate(active)))
+    maximize(sum(originals), "full sessions")
+    maximize(sum((len(active) - i) * x for i, x in enumerate(active)), "order")
     maximize(
         -sum(
             t * x
             for modes in choices
             for _, flags in modes.values()
             for t, x in flags.items()
-        )
+        ),
+        "early starts",
     )
     plan = [
         next(

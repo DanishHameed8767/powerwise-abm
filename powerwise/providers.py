@@ -133,6 +133,10 @@ def complete(client, provider, **request):
                 f"Could not reach {provider.title}. Check the internet connection."
             ) from exc
         except openai.APIStatusError as exc:
+            # The service rejected its own malformed reply. A second try usually works.
+            malformed = "json_validate_failed" in str(exc.body)
+            if malformed and provider.per_minute and not attempt:
+                continue
             raise ValueError(
                 f"{provider.title} could not complete the request (HTTP {exc.status_code}, model {provider.model})."
             ) from exc

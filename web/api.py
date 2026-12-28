@@ -4,6 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 import psycopg
 from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
@@ -12,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from powerwise.providers import live_allowed, live_provider, setting
-from web.simulation import Household, Scenario, Request, simulate, archive
+from web.simulation import Household, Scenario, Request, Words, Play, simulate, archive, example, understand, play
 
 
 def db():
@@ -26,32 +27,20 @@ async def lifespan(app):
             id bigint generated always as identity primary key,
             kind text not null, data jsonb not null, created timestamptz default now())""")
         conn.execute("SELECT pg_advisory_xact_lock(425134)")
-        if not conn.execute("SELECT 1 FROM pw_studio LIMIT 1").fetchone():
-            people = [
-                dict(name=n, minimum=m, watts=100, device=d, earliest=0, deadline=120)
-                for n, m, d in [
-                    ("Sara", 30, "Laptop"),
-                    ("Ahmed", 60, "Exam PC"),
-                    ("Zoya", 30, "Monitor"),
-                    ("Ali", 45, "Workstation"),
-                ]
-            ]
-            home = Household(name="Hameed household", people=people)
-            scenario = Scenario(
-                name="Evening outage",
-                wh=300,
-                reserve=0,
-                watts=200,
-                steps=3,
-                policy="memory",
-            )
-            for kind, item in [("homes", home), ("cases", scenario)]:
+        if not conn.execute(
+            "SELECT 1 FROM pw_studio WHERE kind IN ('households','outages') LIMIT 1"
+        ).fetchone():
+            home, scenario = example()
+            for kind, item in [("households", home), ("outages", scenario)]:
                 conn.execute(
                     "INSERT INTO pw_studio(kind,data) VALUES (%s,%s)",
                     (kind, Jsonb(item.model_dump())),
                 )
     yield
 
+
+# Households saved by the earlier one-hour model stay in the table as "homes" and "cases".
+KINDS = dict(homes="households", cases="outages", runs="runs")
 
 app = FastAPI(title="PowerWise", lifespan=lifespan)
 app.add_middleware(
@@ -60,6 +49,7 @@ app.add_middleware(
 
 
 def fetch(conn, kind, key):
+    kind = KINDS[kind]
     row = conn.execute(
         "SELECT data FROM pw_studio WHERE kind=%s AND id=%s", (kind, key)
     ).fetchone()
@@ -69,6 +59,7 @@ def fetch(conn, kind, key):
 
 
 def save(kind, item, key=None):
+    kind = KINDS[kind]
     data = Jsonb(jsonable_encoder(item))
     with db() as conn:
         if key is None:
@@ -105,15 +96,15 @@ def library():
     with db() as conn:
         rows = conn.execute("""SELECT id,kind,created,CASE WHEN kind='runs' THEN
          jsonb_build_object('family',data->'home'->'name','name',data->'scenario'->'name',
-         'models',(SELECT jsonb_agg(k) FROM jsonb_object_keys(data->'results') k),'source',data->'source','model',data->'model') ELSE data END AS data
+         'models',(SELECT jsonb_agg(k) FROM jsonb_object_keys(data->'results') k),'source',data->'source','model',data->'model','mode',data->'mode') ELSE data END AS data
          FROM pw_studio ORDER BY id DESC""").fetchall()
     return {
         k: [
             dict(id=r["id"], created=r["created"], **r["data"])
             for r in rows
-            if r["kind"] == k
+            if r["kind"] == KINDS[k]
         ]
-        for k in ("homes", "cases", "runs")
+        for k in KINDS
     }
 
 
@@ -138,10 +129,10 @@ def edit_case(key: int, case: Scenario):
 
 
 @app.delete("/api/{kind}/{key}", status_code=204)
-def delete(kind: str, key: int):
+def delete(kind: Literal["homes", "cases", "runs"], key: int):
     with db() as conn:
         if not conn.execute(
-            "DELETE FROM pw_studio WHERE kind=%s AND id=%s", (kind, key)
+            "DELETE FROM pw_studio WHERE kind=%s AND id=%s", (KINDS[kind], key)
         ).rowcount:
             raise HTTPException(404, "Record not found")
     return Response(status_code=204)
@@ -170,6 +161,38 @@ def run(request: Request):
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     return save("runs", result)
+
+
+@app.post("/api/understand")
+def read_words(words: Words):
+    """Draft appliance changes from plain language. Nothing is saved here."""
+    with db() as conn:
+        home = fetch(conn, "homes", words.home)
+        scenario = fetch(conn, "cases", words.scenario)
+    try:
+        with crew_lock:
+            return understand(home, scenario, words.person, words.text)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/api/play")
+def play_resident(request: Play):
+    """Return the next question for the person, or save the finished run."""
+    with db() as conn:
+        home = fetch(conn, "homes", request.home)
+        scenario = fetch(conn, "cases", request.scenario)
+    try:
+        if request.others == "live":
+            with crew_lock:
+                result = play(home, scenario, request)
+        else:
+            result = play(home, scenario, request)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result.get("waiting"):
+        return result
+    return dict(waiting=False, asked=result["asked"], **save("runs", result))
 
 
 @app.get("/api/cohort")
