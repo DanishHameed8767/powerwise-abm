@@ -60,3 +60,5 @@ Thumbs.db
 
 # --- Local-only scripts unrelated to the project ---
 install-official-chatgpt.sh
+
+.venv-python314-backup/

@@ -57,7 +57,7 @@ class History:
 
 
 @lru_cache(maxsize=4096)
-def place(windows, lengths, capacity):
+def place(windows, lengths, capacity, powers):
     """Earliest feasible contiguous placement, checked against simultaneous power."""
     loads = [0] * 8
     starts = []
@@ -68,16 +68,16 @@ def place(windows, lengths, capacity):
         n = lengths[i]
         first, last = windows[i]
         for t in range(first, last - n + 1) if n else [0]:
-            if any(loads[j] >= capacity for j in range(t, t + n)):
+            if any(loads[j] + powers[i] > capacity for j in range(t, t + n)):
                 continue
             starts.append(t if n else None)
             for j in range(t, t + n):
-                loads[j] += 1
+                loads[j] += powers[i]
             if search(i + 1):
                 return True
             starts.pop()
             for j in range(t, t + n):
-                loads[j] -= 1
+                loads[j] -= powers[i]
         return False
 
     return tuple(starts) if search(0) else None
@@ -85,10 +85,11 @@ def place(windows, lengths, capacity):
 
 def allocate(people, choices, budget, capacity, equal=False):
     """Rank feasible duration vectors, breaking exact ties by submission order."""
+    powers = tuple(getattr(p, "watts", 100) for p in people)
     windows = tuple((p.earliest, p.deadline) for p in people)
     best = None
     for lengths in product(*choices):
-        if sum(lengths) > budget:
+        if sum(n*w for n,w in zip(lengths, powers)) > budget:
             continue
         essential = sum(bool(n) for p, n in zip(people, lengths) if p.essential)
         score = (
@@ -100,7 +101,7 @@ def allocate(people, choices, budget, capacity, equal=False):
         )
         if best and score <= best[0]:
             continue
-        starts = place(windows, lengths, capacity)
+        starts = place(windows, lengths, capacity, powers)
         if starts is not None:
             best = score, lengths, starts
     return best[1:]
@@ -124,7 +125,7 @@ def negotiate(people, history, wh, watts, policy):
         )
     ):
         raise ValueError("Each time window must allow a full hour within two hours.")
-    budget, capacity = wh // 25, watts // 100
+    budget, capacity = wh * 4, watts
     thresholds = [
         p.threshold(h, policy == "memory") for p, h in zip(people, history, strict=True)
     ]
@@ -139,7 +140,8 @@ def negotiate(people, history, wh, watts, policy):
     say(
         1,
         "Mediator",
-        f"{wh} Wh available. We can run {capacity} devices together. Each 15 minutes costs 25 Wh.",
+        f"{wh} Wh available. We can run {watts // 100} devices together. Each 15 minutes costs 25 Wh."
+        if all(getattr(p, "watts", 100) == 100 for p in people) else f"{wh} Wh available, {watts} W simultaneous limit.",
     )
     if policy in ("direct", "informed"):
         choices = [modes(t if policy == "informed" else 4) for t in thresholds]
@@ -239,13 +241,13 @@ def negotiate(people, history, wh, watts, policy):
             if not t <= n <= 4 or not p.earliest <= start <= p.deadline - n:
                 raise ValueError("Unacceptable session")
             for slot in range(start, start + n):
-                load[slot] += 100
+                load[slot] += getattr(p, "watts", 100)
     if max(load) > watts or sum(load) > 4 * wh:
         raise ValueError("Power limit exceeded")
     say(
         2 if messages[-1][0] == 2 else 1,
         "Scheduler",
-        f"{sum(map(bool,lengths))} of {len(people)} served. {sum(load)//4} Wh used.",
+        f"{sum(map(bool,lengths))} of {len(people)} served. {sum(load)/4:g} Wh used.",
     )
     return dict(
         messages=messages,

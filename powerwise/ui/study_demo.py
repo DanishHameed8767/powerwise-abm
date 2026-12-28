@@ -25,6 +25,12 @@ def show_study():
     st.caption(f"{row['wh']} Wh available   /   {row['watts']} W inverter   /   100 W per device   /   {len(row['calls'])} historical calls   /   IDs below follow submission order")
     rules,crew=replay(row)
     st.markdown("**How the same opening became two schedules**")
+    from powerwise.ui.theater import animate
+    from powerwise.residents import Resident
+    with st.expander("Watch the matched negotiation"):
+        arm = st.radio("Play a recorded policy", ["Rules","CrewAI"], horizontal=True)
+        st.caption("Recorded decision replay. The player uses the same durations as the table below.")
+        animate([Resident(**r) for r in row["people"]], rules if arm=="Rules" else crew, row["wh"], row["watts"])
     decisions={o['id']:o for o in crew['decisions']}
     table=[]
     for i,resident in enumerate(row['people']):

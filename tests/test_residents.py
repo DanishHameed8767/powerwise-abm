@@ -59,3 +59,20 @@ def test_transcript_includes_lost_accepted_session():
     event = negotiate(people, [History()] * 4, 150, 200, "counter")
     assert event["first"][2] == 1 and event["lengths"][2] == 0
     assert any("withdrawn" in text for _, _, text in event["messages"])
+
+def test_saved_household():
+    from powerwise.ui.scenario import encode,decode
+    import pytest,json
+    saved=('demo',[Resident('A',1,0,8),Resident('B',3,2,8,True)],'counter',2,150,100)
+    record=decode(encode(saved))
+    assert record['residents'][1]==dict(name='B',minimum=45,earliest=30,essential=True)
+    record['residents'][0]['minimum']=19
+    with pytest.raises(ValueError):
+        decode(json.dumps(record))
+
+def test_playback_change(dashboard):
+    click(dashboard,'Run resident simulation')
+    radio=next(r for r in dashboard.radio if r.label=='Play this outage')
+    radio.set_value('Counteroffers with memory').run()
+    assert not dashboard.exception
+    assert any('Counteroffers with memory' in c.value for c in dashboard.caption)

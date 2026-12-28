@@ -5,13 +5,14 @@ import streamlit as st
 def apply_theme():
     st.markdown(
         """<style>
+    [data-testid=stHeader]{background:transparent;height:0}
     .stApp{background:#f4f7fb;color:#152e44}
     [data-testid=stSidebar]{background:#102b40}
     [data-testid=stSidebar] :is(p,h1,h2,h3,small,label){color:#e1faf6}
     [data-testid=stMetric]{background:white;border:1px solid #dce7ed;border-radius:16px;padding:16px}
     h1,h2,h3{letter-spacing:-.04em}
     
-    [data-testid=stMainBlockContainer]{padding:4.2rem 3.5vw 3rem}
+    [data-testid=stMainBlockContainer]{padding:1rem 3.5vw 3rem;max-width:1440px}
     [data-testid=stSidebarUserContent]{padding-top:2.8rem}
     [data-testid=stSidebar] [data-testid=stCaptionContainer] p{color:#bdd5e3}
     [data-testid=stSidebar] button[kind=secondary] p{color:#102b40}

@@ -1,3 +1,9 @@
+# PowerWise studio
+
+Use [the web studio guide](STUDIO.md) to run the FastAPI and PostgreSQL application. With dependencies installed, use `bash studio.sh` and open http://127.0.0.1:8550/. Offline mode is the default.
+
+## Legacy research interfaces and reproduction instructions
+
 # Run the offline PowerWise study
 Extract the ZIP, open a terminal in PowerWise-ABM and use Python 3.12. If the supplied packages are already installed, start with the last command.
 

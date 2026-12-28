@@ -148,7 +148,7 @@ def crew_event(people, history, wh, watts, remembers, crew):
     start = time.perf_counter()
     start_tokens, start_calls = crew.tokens, crew.calls
     first, _ = allocate(
-        people, [[0, 1, 2, 3, 4] for _ in people], wh // 25, watts // 100, True
+        people, [[0, 1, 2, 3, 4] for _ in people], wh * 4, watts, True
     )
     thresholds = [
         p.threshold(h, remembers) for p, h in zip(people, history, strict=True)
@@ -179,6 +179,8 @@ def crew_event(people, history, wh, watts, remembers, crew):
             ],
             allowed_codes={str(k): k * 15 for k in codes},
         )
+        if getattr(resident, "watts", 100) != 100:
+            facts["device_watts"] = resident.watts
         if remembers:
             facts["own_history"] = asdict(history[i])
         raw = crew.decide(i, facts)
@@ -225,7 +227,7 @@ def crew_event(people, history, wh, watts, remembers, crew):
         for i, ok in enumerate(accepted):
             if ok:
                 choices[i] = ask(i, 2, first[i])
-    lengths, starts = allocate(people, choices, wh // 25, watts // 100)
+    lengths, starts = allocate(people, choices, wh * 4, watts)
     load = [0] * 8
     for i, (p, n, t) in enumerate(zip(people, lengths, starts)):
         if n not in choices[i]:
@@ -237,7 +239,7 @@ def crew_event(people, history, wh, watts, remembers, crew):
         if n < thresholds[i] or not p.earliest <= t <= p.deadline - n:
             raise ValueError("Invalid agreement")
         for slot in range(t, t + n):
-            load[slot] += 100
+            load[slot] += getattr(p, "watts", 100)
         messages.append(
             (turn, "Scheduler", f"{p.name}: {15*t}–{15*(t+n)} min confirmed.")
         )

@@ -1,8 +1,14 @@
+# PowerWise studio
+
+Use [the web studio guide](STUDIO.md) to run the FastAPI and PostgreSQL application. With dependencies installed, use `bash studio.sh` and open http://127.0.0.1:8550/. Offline mode is the default.
+
+## Legacy research interfaces and reproduction instructions
+
 # PowerWise AI | Household agent negotiation
 
 Start with [the supervisor walkthrough](SUPERVISOR.md). The paper's primary experiment is a matched comparison of CrewAI with rule-based residents. The repeated simulations in the second experiment are scripted. Both use 15-minute slots and a shared feasibility test.
 
-**To present** run demo.py via present.sh or present.bat. Its two tabs are Study replay and Resident negotiation. Requires Python 3.12 and requirements-demo.txt. Use python verify_demo.py to check the study records. No key is needed.
+**To present on Linux**, run `bash setup.sh` once, then `bash studio.sh`. Open http://127.0.0.1:8550. The setup script uses Python 3.12 or uv to create the project environment. On Windows use present.bat after installing dependencies. Its two tabs are Study replay and Resident negotiation. Requires Python 3.12 and requirements-demo.txt. Use python verify_demo.py to check the study records. No key is needed.
 
 **For development** app.py also includes the separate household appliance workspace, ledger and earlier lab. Its live comparison can spend money. Use requirements.txt for that interface. The dashboard's historical study and a newly submitted paid request are different observations. Old planning documents are retained only as historical notes.
 
