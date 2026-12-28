@@ -1,23 +1,20 @@
-"""Resident decisions via CrewAI and GPT-4o mini. The scheduler retains final authority."""
+"""Resident decisions via CrewAI and a chat model. The scheduler retains final authority."""
 import os
 import json
 import time
 from dataclasses import asdict
-from pathlib import Path
 
+from powerwise.providers import PROVIDERS, complete, setting
 from powerwise.residents import History, allocate, negotiate
 
 MODEL = "gpt-4o-mini"
 
 
 def project_key():
-    from dotenv import dotenv_values
-
-    path = Path(__file__).resolve().parents[1] / ".env"
-    return os.getenv("OPENAI_API_KEY") or dotenv_values(path).get("OPENAI_API_KEY")
+    return setting("OPENAI_API_KEY")
 
 
-def resident_llm(generate):
+def resident_llm(generate, model=MODEL):
     # CrewAI owns role prompts and task execution. The adapter limits the transport
     # to one non-retrying completion per decision and records provider usage.
     os.environ.update(
@@ -39,28 +36,30 @@ def resident_llm(generate):
         def supports_function_calling(self):
             return False
 
-    return ResidentModel(model=MODEL, temperature=0)
+    return ResidentModel(model=model, temperature=0)
 
 
 class ResidentCrew:
     """One nondelegating agent per resident, with explicit private history."""
 
-    def __init__(self, people, backend=None):
+    def __init__(self, people, backend=None, provider=PROVIDERS["openai"]):
+        self.provider = provider
         self.backend = backend
         self.calls = 0
         self.tokens = 0
-        self.llm = resident_llm(self.generate)
+        self.llm = resident_llm(self.generate, provider.model)
         self.remaining = 0
         self.justification = ""
+        self.failure = None
         if backend is None:
             from openai import OpenAI
 
-            key = project_key()
+            key = setting(provider.key_name)
             if not key:
-                raise ValueError("Set OPENAI_API_KEY in the project .env file.")
+                raise ValueError(f"Set {provider.key_name} in the project .env file.")
             self.client = OpenAI(
                 api_key=key,
-                base_url="https://api.openai.com/v1",
+                base_url=provider.base_url,
                 timeout=30,
                 max_retries=0,
             )
@@ -98,10 +97,10 @@ class ResidentCrew:
             "required": ["code", "statement"],
             "additionalProperties": False,
         }
-        response = self.client.chat.completions.create(
-            model=MODEL,
+        response = self.request(
+            self.client,
+            self.provider,
             temperature=0,
-            max_completion_tokens=100,
             messages=[{"role": "user", "content": prompt}],
             response_format={
                 "type": "json_schema",
@@ -113,9 +112,21 @@ class ResidentCrew:
             },
         )
         self.tokens += response.usage.total_tokens
-        decision = json.loads(response.choices[0].message.content)
+        try:
+            decision = json.loads(response.choices[0].message.content or "")
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"{self.provider.title} sent an incomplete reply. Run discarded."
+            ) from exc
         self.justification = decision["statement"].strip()[:240]
         return decision["code"]
+
+    def request(self, *args, **kwargs):
+        try:
+            return complete(*args, **kwargs)
+        except ValueError as exc:
+            self.failure = exc
+            raise
 
     def decide(self, i, info):
         from crewai import Crew, Task
@@ -137,9 +148,16 @@ class ResidentCrew:
             ),
             expected_output="One allowed code and a brief statement. The adapter returns the code for scheduling.",
         )
-        answer = Crew(
+        crew = Crew(
             agents=[agent], tasks=[task], memory=False, verbose=False, tracing=False
-        ).kickoff(inputs={"facts": json.dumps(info)})
+        )
+        try:
+            answer = crew.kickoff(inputs={"facts": json.dumps(info)})
+        except Exception:
+            # CrewAI re-asks after some provider errors, which hides the original cause.
+            if self.failure:
+                raise self.failure from None
+            raise
         return answer.raw.strip()
 
 

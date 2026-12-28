@@ -8,7 +8,7 @@ from powerwise import storage
 @pytest.fixture
 def dashboard(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "DB", tmp_path / "demo.db")
-    app = AppTest.from_file("app.py", default_timeout=30).run()
+    app = AppTest.from_file("../app.py", default_timeout=30).run()
     assert not app.exception
     return app
 

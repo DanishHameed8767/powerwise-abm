@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from powerwise.providers import live_allowed, live_provider, setting
 from web.simulation import Household, Scenario, Request, simulate, archive
 
 
@@ -88,7 +89,15 @@ def save(kind, item, key=None):
 
 @app.get("/api/mode")
 def mode():
-    return {"live": os.getenv("POWERWISE_ALLOW_PAID") == "1"}
+    try:
+        provider = live_provider()
+    except ValueError:
+        return {"live": False}
+    return {
+        "live": live_allowed() and bool(setting(provider.key_name)),
+        "model": provider.label,
+        "service": provider.title,
+    }
 
 
 @app.get("/api/library")
@@ -96,7 +105,7 @@ def library():
     with db() as conn:
         rows = conn.execute("""SELECT id,kind,created,CASE WHEN kind='runs' THEN
          jsonb_build_object('family',data->'home'->'name','name',data->'scenario'->'name',
-         'models',(SELECT jsonb_agg(k) FROM jsonb_object_keys(data->'results') k),'source',data->'source') ELSE data END AS data
+         'models',(SELECT jsonb_agg(k) FROM jsonb_object_keys(data->'results') k),'source',data->'source','model',data->'model') ELSE data END AS data
          FROM pw_studio ORDER BY id DESC""").fetchall()
     return {
         k: [

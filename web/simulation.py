@@ -1,12 +1,12 @@
 """Run an immutable outage scenario without giving the browser provider credentials."""
 
-import os
 from dataclasses import dataclass
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from powerwise.residents import Resident, History, negotiate
 from powerwise.crew_residents import ResidentCrew, crew_event
 from powerwise.evidence import read_study
+from powerwise.providers import live_allowed, live_provider
 
 
 class Form(BaseModel):
@@ -59,7 +59,7 @@ class ApplianceResident(Resident):
 
 
 def simulate(home, scenario, engine):
-    if engine == "live" and os.getenv("POWERWISE_ALLOW_PAID") != "1":
+    if engine == "live" and not live_allowed():
         raise ValueError(
             "Provider disabled. Use offline preview or the recorded study."
         )
@@ -85,11 +85,14 @@ def simulate(home, scenario, engine):
         for p in house.people
     ]
     wh = case.wh - case.reserve
+    provider = live_provider() if engine == "live" else None
     results = {}
     for model in ["rules", "crew"] if engine in ("both", "live") else [engine]:
         # A non-null backend bypasses client construction, including when a project key exists.
         crew = (
-            ResidentCrew(people, backend=None if engine == "live" else "preview")
+            ResidentCrew(people, provider=provider)
+            if provider and model == "crew"
+            else ResidentCrew(people, backend="preview")
             if model == "crew"
             else None
         )
@@ -109,6 +112,7 @@ def simulate(home, scenario, engine):
         scenario=scenario,
         results=results,
         source="live" if engine == "live" else "offline",
+        model=provider.label if provider else None,
     )
 
 

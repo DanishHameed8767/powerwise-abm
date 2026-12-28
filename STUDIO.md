@@ -26,7 +26,7 @@ This is a local, single-workspace application. The database contains names and t
 
 The default local pairing uses the existing rules and the actual CrewAI resident roles, tasks and shared scheduler. The preview adapter picks the longest permitted duration when a model decision is needed. Preview outcomes measure scripted behavior only. Recorded study outcomes are the original GPT-4o mini decisions on the 24 matched study households. Each is one outage per household. The rules and offline preview cost zero provider calls. Historical counts refer to the original collection.
 
-Live inference is disabled by default, including when an API key already exists. A separate server setting POWERWISE_ALLOW_PAID=1 and a server-side OPENAI_API_KEY enable the chargeable engine. Keep the setting unset for the offline demonstration. Do not share key files or household exports.
+Live inference is disabled by default. To enable it, copy .env.example to .env, fill in one key, keep POWERWISE_ALLOW_PAID=1 and restart the server. POWERWISE_PROVIDER selects groq (gpt-oss-20b), gemini or openai. Process environment variables override .env. The free-tier providers are paced to nine requests per rolling minute, so a run with many conflicts can pause. A live run stores its model name and must not be pooled with the recorded GPT-4o mini study. Leave the key blank for the offline demonstration. Do not share key files or household exports.
 
 ## Tests
 

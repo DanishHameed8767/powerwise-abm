@@ -13,7 +13,7 @@ class Dashboard(unittest.TestCase):
         self.addCleanup(setattr, storage, "DB", previous)
         with tempfile.TemporaryDirectory() as folder:
             storage.DB = Path(folder) / "ui.db"
-            app = AppTest.from_file("app.py", default_timeout=30).run()
+            app = AppTest.from_file("../app.py", default_timeout=30).run()
             self.assertFalse(app.exception)
             next(b for b in app.button if b.label == "Generate schedule").click().run()
             self.assertFalse(app.exception)

@@ -8,6 +8,7 @@ const policies = {
   informed: "Fully informed optimizer",
 };
 let paid = false,
+  live = {},
   library,
   current,
   model,
@@ -66,7 +67,7 @@ function option(k, label, v) {
 }
 function label(k) {
   if (k === "rules") return "Rule-based";
-  if (current.source === "live") return "CrewAI · GPT-4o mini";
+  if (current.source === "live") return "CrewAI · " + (current.model || "GPT-4o mini");
   return current.source === "recorded"
     ? "CrewAI · Recorded GPT-4o mini"
     : "CrewAI · Scripted preview";
@@ -89,7 +90,7 @@ function page(n = 0) {
     )
     .join("");
   $("main").innerHTML =
-    `<div class=row><div><h1>${["Simulation studio", ...pages.slice(1)][n]}</h1><p class=flex style="margin-top:5px">${icon("home")}<span id=family></span></p></div><div class=flex><button onclick="page(1)">${icon("settings")}Configure</button><button class=primary onclick="launch()">${icon("plus")}New simulation</button></div></div><div id=body></div><footer>${paid ? "Provider enabled · Only explicitly selected live runs incur charges" : "Local workspace · Offline decisions and recorded study runs · No provider calls"}</footer>`;
+    `<div class=row><div><h1>${["Simulation studio", ...pages.slice(1)][n]}</h1><p class=flex style="margin-top:5px">${icon("home")}<span id=family></span></p></div><div class=flex><button onclick="page(1)">${icon("settings")}Configure</button><button class=primary onclick="launch()">${icon("plus")}New simulation</button></div></div><div id=body></div><footer>${paid ? "Live AI enabled · " + safe(live.model || "") + " · Only live runs you start use the provider" : "Local workspace · Offline decisions and recorded study runs · No provider calls"}</footer>`;
   $("#family").textContent =
     current && !(n === 1 || n === 2)
       ? current.home.name + " · " + current.scenario.name + " · 2-hour outage"
@@ -106,7 +107,7 @@ function page(n = 0) {
   }
   if (n === 2) {
     body.innerHTML =
-      `<section class=panel><h2>Saved runs</h2>${library.runs.map((r) => `<div class="listing row"><div><b>#${r.id} · ${safe(r.family)} / ${safe(r.name)}</b><p>${new Date(r.created).toLocaleString()} · ${r.models.map((m) => (m === "rules" ? "Rules" : r.source === "live" ? "CrewAI GPT-4o mini" : "CrewAI preview")).join(" + ")}</p></div><div class=buttons><button onclick="openRun(${r.id})">Replay</button><button onclick="openRun(${r.id},3)">Results</button><button class=warning onclick="removeItem('runs',${r.id})">Delete</button></div></div>`).join("") || "<p>No saved simulations yet.</p>"}</section>` +
+      `<section class=panel><h2>Saved runs</h2>${library.runs.map((r) => `<div class="listing row"><div><b>#${r.id} · ${safe(r.family)} / ${safe(r.name)}</b><p>${new Date(r.created).toLocaleString()} · ${r.models.map((m) => (m === "rules" ? "Rules" : r.source === "live" ? "CrewAI " + safe(r.model || "GPT-4o mini") : "CrewAI preview")).join(" + ")}</p></div><div class=buttons><button onclick="openRun(${r.id})">Replay</button><button onclick="openRun(${r.id},3)">Results</button><button class=warning onclick="removeItem('runs',${r.id})">Delete</button></div></div>`).join("") || "<p>No saved simulations yet.</p>"}</section>` +
       studyPicker();
     return;
   }
@@ -224,7 +225,7 @@ function stats(k, i) {
 function compareRuns() {
   const models = Object.keys(current.results).sort().reverse();
   $("#stage").innerHTML =
-    `<div class=toolbar><p>${current.source === "live" ? "GPT-4o mini · Saved response" : current.source === "recorded" ? "Recorded GPT-4o mini responses · Historical usage" : "Offline · Preview runs use scripted responses."} </p><div class=actions><button onclick="downloadRun()">Export JSON</button><button onclick="downloadRun(true)">Metrics CSV</button></div></div>
+    `<div class=toolbar><p>${current.source === "live" ? safe(current.model || "GPT-4o mini") + " · Saved response" : current.source === "recorded" ? "Recorded GPT-4o mini responses · Historical usage" : "Offline · Preview runs use scripted responses."} </p><div class=actions><button onclick="downloadRun()">Export JSON</button><button onclick="downloadRun(true)">Metrics CSV</button></div></div>
  <div class=grid style="grid-template-columns:repeat(auto-fit,minmax(min(390px,100%),1fr))">${models
    .map((k) => {
      const m = stats(k, turn);
@@ -393,7 +394,7 @@ function launch() {
     "New simulation",
     `<label>Household<select name=home>${library.homes.map((h) => option(h.id, h.name + " · " + h.people.length + " residents", null)).join("")}</select></label>
  <label>Outage scenario<select name=scenario>${library.cases.map((c) => option(c.id, c.name + " · " + (c.wh - c.reserve) + " Wh · " + c.watts + " W", null)).join("")}</select></label>
- <label>Agent model<select name=engine><option value=both>Compare both · matched inputs</option><option value=rules>Rule-based</option><option value=crew>CrewAI · Scripted preview</option>${paid ? "<option value=live>Rules + live CrewAI · Paid API</option>" : ""}</select></label>
+ <label>Agent model<select name=engine><option value=both>Compare both · matched inputs</option><option value=rules>Rule-based</option><option value=crew>CrewAI · Scripted preview</option>${paid ? "<option value=live>Rules + live CrewAI · " + safe(live.model || "GPT-4o mini") + "</option>" : ""}</select></label>
  <p>CrewAI runs resident tasks with a scripted maximum-duration response. For real GPT-4o mini decisions open Run history → Recorded experiments.</p><br><p id=hint></p>`,
     "Run & save",
     async (form) => {
@@ -401,7 +402,9 @@ function launch() {
       if (
         v.engine === "live" &&
         !confirm(
-          "This sends simulation inputs to OpenAI and incurs charges. Continue?",
+          "This sends simulation inputs to " +
+            (live.service || "OpenAI") +
+            ". It uses your API quota and may incur charges on a paid account. Runs with many conflicts can take over a minute. Continue?",
         )
       )
         return;
@@ -438,7 +441,8 @@ function launch() {
   form.onchange();
 }
 async function init() {
-  paid = (await api("mode")).live;
+  live = await api("mode");
+  paid = live.live;
   await refresh();
   if (library.runs.length) await openRun(library.runs[0].id);
   else if (library.homes.length && library.cases.length) {
