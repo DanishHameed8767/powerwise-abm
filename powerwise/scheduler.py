@@ -18,6 +18,7 @@ class Activity(BaseModel):
     eco_watts: int = 0
     approval: bool = True
     surge: int = 0  # Start-up watts of a motor. Zero means no surge.
+    backup: bool = True
 
     @model_validator(mode="after")
     def check(self):
@@ -40,13 +41,28 @@ class Outage(BaseModel):
     usable: int = Field(ge=0, le=1000000)
     reserve: int = Field(ge=0)
     inverter: int = Field(gt=0)
-    hours: int = Field(ge=1, le=24)
+    hours: int | float = Field(ge=0.25, le=24, multiple_of=0.25)
     surge: int = 0  # Momentary inverter limit. Zero disables the check.
     tasks: list[Activity] = Field(min_length=1, max_length=30)
+    external: list[int] = Field(default=[])
+    storage_capacity: int = Field(default=0, ge=0)
+    storage_deficit: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def sources(self):
+        if self.external and (len(self.external) != 4 * self.hours or any(w < 0 for w in self.external)):
+            raise ValueError("Supply needs one non-negative wattage for every 15-minute slot.")
+        if self.external and self.storage_capacity < self.stored:
+            raise ValueError("Storage capacity cannot be below the initial energy.")
+        return self
+
+    @property
+    def stored(self):
+        return max(0, self.usable - self.reserve)
 
     @property
     def budget(self):
-        return max(0, self.usable - self.reserve)
+        return self.stored + sum(self.external) // 4
 
 
 def extra_surge(request):
@@ -57,6 +73,8 @@ def extra_surge(request):
 def variants(raw, hours, inverter, budget, surge=0):
     request = Activity.model_validate_json(raw)
     result = {}
+    if not request.backup:
+        return result
     for name, w, m in [
         ("full", request.watts, request.minutes),
         ("short", request.watts, request.shorter),
@@ -101,8 +119,27 @@ def update(history, outage, plan):
     return new
 
 
+def energy_trace(outage, load):
+    """AC-equivalent storage after every slot, including curtailed source surplus.
+
+    Negative storage represents charge below the protected floor. Sources must
+    fill that deficit before the battery may discharge. Quarter-Wh units keep
+    this calculation identical to the integer solver's energy constraints.
+    """
+    state = 4 * (outage.stored - outage.storage_deficit)
+    trace = [state / 4]
+    cap = 4 * outage.storage_capacity
+    for demand, supply in zip(load, outage.external, strict=True):
+        next_state = min(cap, state + supply - demand)
+        if demand > supply and next_state < 0:
+            raise ValueError("Battery depleted before later supply arrives")
+        state = next_state
+        trace.append(state / 4)
+    return trace
+
+
 def validate(outage, plan):
-    load = [0] * (4 * outage.hours)
+    load = [0] * int(4 * outage.hours)
     extra = [0] * len(load)
     for request, variants_for_request, allocation in zip(
         outage.tasks, options(outage), plan, strict=True
@@ -126,6 +163,8 @@ def validate(outage, plan):
         raise ValueError("Physical limit exceeded")
     if outage.surge and max(map(sum, zip(load, extra))) > outage.surge:
         raise ValueError("Surge limit exceeded")
+    if outage.external:
+        energy_trace(outage, load)
     return load
 
 
@@ -138,7 +177,7 @@ def schedule(outage, history, allowed=None, fixed=False, notes=None):
     (full sessions, order, early starts) cannot be proven optimal, and records them.
     """
     model = cp_model.CpModel()
-    loads = [[] for _ in range(4 * outage.hours)]
+    loads = [[] for _ in range(int(4 * outage.hours))]
     choices = []
     active = []
     originals = []
@@ -185,6 +224,18 @@ def schedule(outage, history, allowed=None, fixed=False, notes=None):
                         )
     # Each slot lasts 1/4 hour. Scaling the Wh budget keeps coefficients integral.
     model.Add(sum(map(sum, loads)) <= 4 * outage.budget)
+    if outage.external:
+        initial = 4 * (outage.stored - outage.storage_deficit)
+        capacity = 4 * outage.storage_capacity
+        states = [model.NewIntVar(min(0, initial), capacity, f"energy-{t}") for t in range(len(loads) + 1)]
+        model.Add(states[0] == initial)
+        for t, row in enumerate(loads):
+            supply = outage.external[t]
+            model.AddMinEquality(states[t + 1], [capacity, states[t] + supply - sum(row)])
+            discharging = model.NewBoolVar(f"discharge-{t}")
+            model.Add(sum(row) > supply).OnlyEnforceIf(discharging)
+            model.Add(sum(row) <= supply).OnlyEnforceIf(discharging.Not())
+            model.Add(states[t + 1] >= 0).OnlyEnforceIf(discharging)
     # The same limit per request. Redundant, but it lets the solver prove optimality quickly.
     model.Add(
         sum(

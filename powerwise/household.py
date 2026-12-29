@@ -7,7 +7,8 @@ in powerwise.scheduler has the final say on energy, power and time windows.
 import math
 import time
 
-from powerwise.scheduler import Activity, Outage, options, schedule, update, validate
+from powerwise.scheduler import Activity, Outage, energy_trace, options, schedule, update, validate
+from powerwise.energy import calendar, has_battery, sources, supply_notice
 
 SHARED = "Shared"
 PRIORITIES = {3: "critical", 2: "important", 1: "flexible"}
@@ -34,26 +35,35 @@ def available_wh(case, charge):
     return max(0, math.floor(usable + 1e-6) - case.reserve_wh)
 
 
-def to_outage(house, case, charge):
+def to_outage(house, case, charge, window=None):
+    window = window or calendar(case)[0]
+    solar, generator = sources(case, window)
+    use_battery = has_battery(case)
+    external = [s + g for s, g in zip(solar, generator)] if case.supply in ("solar", "generator", "hybrid") else []
+    raw_usable = (charge - battery_floor(case)) * case.efficiency / 100 - case.reserve_wh
     return Outage(
-        usable=available_wh(case, charge),
+        usable=available_wh(case, charge) if use_battery else 0,
         reserve=0,
         inverter=case.inverter,
         surge=case.surge,
-        hours=case.hours,
+        hours=window["hours"],
+        external=external,
+        storage_capacity=available_wh(case, case.battery_wh) if use_battery else 0,
+        storage_deficit=max(0, math.ceil(-raw_usable)) if use_battery else 0,
         tasks=[
             Activity(
                 resident=a.owner,
                 activity=a.name,
                 watts=a.watts,
-                minutes=a.minutes,
-                earliest=a.earliest,
-                deadline=a.deadline,
+                minutes=int(window["hours"] * 60) if a.continuous else a.minutes,
+                earliest=0 if a.continuous else a.earliest,
+                deadline=int(window["hours"] * 60) if a.continuous else a.deadline,
                 priority=a.priority,
                 interruptible=a.interruptible,
-                shorter=a.shorter,
+                shorter=a.shorter if not a.continuous or a.shorter < window["hours"] * 60 else 0,
                 eco_watts=a.eco_watts,
                 surge=a.surge,
+                backup=a.backup and case.supply != "none",
             )
             for a in house.appliances
         ],
@@ -83,7 +93,7 @@ def rule_decide(person, facts):
     return accept, ""
 
 
-def negotiate(house, outage, ledger, decide, fairness=True):
+def negotiate(house, outage, ledger, decide, fairness=True, source_notice=None):
     """Return the plan after at most two rounds of concessions."""
     past = ledger if fairness else {}
     tasks = outage.tasks
@@ -114,11 +124,15 @@ def negotiate(house, outage, ledger, decide, fairness=True):
         "Mediator",
         f"The power is out for {outage.hours} h. {outage.budget} Wh available, {demand:g} Wh requested.",
     )
+    if source_notice:
+        say(1, "Mediator", source_notice["detail"])
     impossible = [request(i) for i in range(len(tasks)) if not feasible[i]]
     if impossible:
         say(1, "Mediator", f"Cannot run in this outage: {listing(impossible)}.")
     turn = 1
-    if not unmet():
+    if not eligible:
+        say(1, "Mediator", "No request can run with the current power sources, limits and time windows.")
+    elif not unmet():
         say(1, "Mediator", "Every possible request fits. No one needs to give anything up.")
     for turn in range(1, ROUNDS + 1):
         waiting = unmet()
@@ -222,9 +236,20 @@ def negotiate(house, outage, ledger, decide, fairness=True):
             watts, _ = modes[slot_plan["mode"]]
             results.append(dict(status=slot_plan["mode"], watts=watts, slots=slot_plan["slots"]))
         else:
-            results.append(
-                dict(status="deferred" if modes else "impossible", watts=0, slots=[])
+            task = tasks[len(results)]
+            no_solar = source_notice and source_notice["code"] in (
+                "solar_without_storage_at_night", "solar_output_not_configured"
             )
+            reason = (
+                "Not connected to backup power" if not task.backup
+                else "Solar is unavailable during this outage and no battery or active generator can supply power" if no_solar
+                else "Not enough energy or power, or the time window is too short" if not modes
+                else "Available energy, timing and household priorities prevented a place in this plan"
+            )
+            result = dict(status="deferred" if modes else "impossible", watts=0, slots=[], reason=reason)
+            if no_solar and task.backup:
+                result["reason_code"] = source_notice["code"]
+            results.append(result)
     say(
         turn,
         "Scheduler",
@@ -240,6 +265,7 @@ def negotiate(house, outage, ledger, decide, fairness=True):
         replies=replies,
         approximate=bool(set(notes) - {"early starts"}),
         metrics=measure(house, outage, results, load),
+        supply_notice=source_notice,
     )
 
 
@@ -268,25 +294,54 @@ def measure(house, outage, results, load):
 
 def run_outages(house, case, decide=rule_decide, crew=None):
     """Battery charge and service history carry over from one outage to the next."""
-    charge = float(case.battery_wh)
+    charge = float(case.battery_wh * case.initial_charge / 100) if has_battery(case) else 0.0
     ledger, events = {}, []
-    for _ in range(case.steps):
+    windows = calendar(case)
+    for number, window in enumerate(windows):
         started = time.perf_counter()
         calls, tokens = (crew.calls, crew.tokens) if crew else (0, 0)
-        outage = to_outage(house, case, charge)
+        outage = to_outage(house, case, charge, window)
+        solar, generator = sources(case, window)
+        notice = supply_notice(case, window, solar, generator)
         event = negotiate(
-            house, outage, ledger, crew.decide if crew else decide, case.fairness
+            house, outage, ledger, crew.decide if crew else decide, case.fairness,
+            source_notice=notice,
         )
         ledger = event["ledger"]
-        after = charge - event["metrics"]["energy_wh"] * 100 / case.efficiency
+        if outage.external:
+            trace = energy_trace(outage, event["load"])
+            delta = trace[-1] - trace[0]
+            after = min(case.battery_wh, max(0, charge + delta * 100 / case.efficiency)) if has_battery(case) else 0
+            charge_trace = [round(min(case.battery_wh, max(0, charge + (energy - trace[0]) * 100 / case.efficiency)), 2) if has_battery(case) else 0 for energy in trace]
+        else:
+            after = charge - event["metrics"]["energy_wh"] * 100 / case.efficiency
+            charge_trace = [round(charge - sum(event["load"][:t]) / 4 * 100 / case.efficiency, 2) for t in range(len(event["load"]) + 1)]
+        recharge = 0
+        grid_minutes = 0
+        if number + 1 < len(windows):
+            grid_minutes = windows[number + 1]["minute"] - window["minute"] - window["hours"] * 60
+            recharge = case.recharge_wh if case.charger_watts is None else grid_minutes / 60 * case.charger_watts * case.charge_efficiency / 100
+        next_charge = min(case.battery_wh, after + recharge) if has_battery(case) else 0
+        fuel_litres = sum(w > 0 for w in generator) / 4 * case.fuel_litres_hour
         event.update(
             available_wh=outage.budget,
             charge_start=round(charge),
             charge_end=round(after),
+            charge_trace=charge_trace,
+            start=window["start"],
+            day=window["day"],
+            hours=window["hours"],
+            solar=solar,
+            generator=generator,
+            fuel_litres=round(fuel_litres, 2),
+            fuel_cost_rs=round(fuel_litres * case.fuel_price, 2),
+            grid_minutes=grid_minutes,
+            recharge_wh=round(next_charge - after),
+            next_charge=round(next_charge),
             calls=crew.calls - calls if crew else 0,
             tokens=crew.tokens - tokens if crew else 0,
             seconds=round(time.perf_counter() - started, 2),
         )
         events.append(event)
-        charge = min(case.battery_wh, after + case.recharge_wh)
+        charge = next_charge
     return events

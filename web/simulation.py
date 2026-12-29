@@ -31,6 +31,8 @@ class Appliance(Form):
     shorter: int = Field(default=0, ge=0, le=705, multiple_of=15)
     eco_watts: int = Field(default=0, ge=0, le=10000)
     surge: int = Field(default=0, ge=0, le=30000)
+    backup: bool = True
+    continuous: bool = False
 
     @model_validator(mode="after")
     def consistent(self):
@@ -47,8 +49,9 @@ class Appliance(Form):
 
 class Household(Form):
     name: str = Field(min_length=1, max_length=60)
-    people: list[Person] = Field(min_length=1, max_length=6)
-    appliances: list[Appliance] = Field(min_length=1, max_length=16)
+    city: str = Field(default="", max_length=60)
+    people: list[Person] = Field(min_length=1, max_length=12)
+    appliances: list[Appliance] = Field(min_length=1, max_length=30)
 
     @model_validator(mode="after")
     def consistent(self):
@@ -67,12 +70,23 @@ class Household(Form):
         return self
 
 
+class OutageWindow(Form):
+    day: int = Field(default=0, ge=0, le=6)
+    start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    hours: int | float = Field(ge=0.25, le=12, multiple_of=0.25)
+
+    @property
+    def minute(self):
+        hour, minute = map(int, self.start.split(":"))
+        return self.day * 1440 + hour * 60 + minute
+
+
 class Scenario(Form):
     name: str = Field(min_length=1, max_length=60)
     start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
-    hours: int = Field(ge=1, le=12)
+    hours: int | float = Field(ge=0.25, le=12, multiple_of=0.25)
     steps: int = Field(ge=1, le=12)
-    battery_wh: int = Field(ge=1, le=100000)
+    battery_wh: int = Field(ge=0, le=100000)
     depth: int = Field(ge=10, le=100)
     efficiency: int = Field(ge=50, le=100)
     reserve_wh: int = Field(ge=0, le=100000)
@@ -80,12 +94,49 @@ class Scenario(Form):
     inverter: int = Field(ge=1, le=100000)
     surge: int = Field(ge=1, le=300000)
     fairness: bool = True
+    initial_charge: int = Field(default=100, ge=0, le=100)
+    supply: Literal["ups", "solar", "generator", "hybrid", "none"] = "ups"
+    charger_watts: int | None = Field(default=None, ge=0, le=20000)
+    charge_efficiency: int = Field(default=90, ge=50, le=100)
+    grid_hours: int = Field(default=4, ge=0, le=48)
+    outages: list[OutageWindow] = Field(default=[], max_length=12)
+    solar_watts: int = Field(default=0, ge=0, le=100000)
+    solar_start: int = Field(default=7, ge=0, le=23)
+    solar_end: int = Field(default=17, ge=1, le=24)
+    generator_watts: int = Field(default=0, ge=0, le=100000)
+    generator_start: int = Field(default=0, ge=0, le=705, multiple_of=15)
+    generator_minutes: int = Field(default=0, ge=0, le=720, multiple_of=15)
+    fuel_litres_hour: float = Field(default=0.0, ge=0, le=100)
+    fuel_price: float = Field(default=0.0, ge=0, le=10000)
 
     @model_validator(mode="after")
     def consistent(self):
         if self.surge < self.inverter:
             raise ValueError("The surge limit cannot be below the continuous limit.")
+        if self.solar_end <= self.solar_start:
+            raise ValueError("Solar daylight must end after it starts.")
+        if self.outages:
+            for previous, following in zip(self.outages, self.outages[1:]):
+                if following.minute < previous.minute + previous.hours * 60:
+                    raise ValueError("List outages in time order without overlapping times.")
+            self.start = self.outages[0].start
+            self.hours = self.outages[0].hours
+            self.steps = len(self.outages)
         return self
+
+
+class Bill(Form):
+    home: int = Field(gt=0)
+    month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    units: float = Field(ge=0, le=1000000)
+    total_rs: float = Field(ge=0, le=100000000)
+    note: str = Field(default="", max_length=240)
+
+
+class Preview(Form):
+    home: int
+    scenario: int
+    extra_hours: int = Field(default=1, ge=1, le=4)
 
 
 class Request(Form):
@@ -209,7 +260,7 @@ def play(home, scenario, request):
     if request.others == "live" and not live_allowed():
         raise ValueError("Live AI is disabled. Let the others follow fixed rules.")
     house = Household.model_validate(home)
-    case = Scenario.model_validate(dict(scenario, steps=1))
+    case = Scenario.model_validate(dict(scenario, steps=1, outages=scenario.get("outages", [])[:1]))
     names = [p.name for p in house.people]
     if request.person not in names:
         raise ValueError("Choose a resident of this household.")

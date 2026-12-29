@@ -1,4 +1,11 @@
-const pages = ["Simulation", "Households", "Run history", "Compare"];
+const pages = [
+  "Simulation",
+  "My household",
+  "History",
+  "Results",
+  "My power plan",
+  "Electricity costs",
+];
 const policies = {
   direct: "Original requests only",
   once: "One offer",
@@ -14,7 +21,7 @@ let paid = false,
   model,
   turn = 0,
   runId,
-  activePage = 0;
+  activePage = 4;
 const safe = (v) =>
   String(v)
     .replaceAll("&", "&amp;")
@@ -30,11 +37,22 @@ function notice(msg) {
   setTimeout(() => t.remove(), 6000);
 }
 async function api(url, method = "GET", data) {
-  const res = await fetch("/api/" + url, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
+  let res;
+  try {
+    res = await fetch("/api/" + url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  } catch (_) {
+    throw Error(
+      t(
+        "Cannot reach PowerWise. Start the local server and try again.",
+        "پاور وائز سے رابطہ نہیں ہو سکا۔ مقامی سرور چلائیں اور دوبارہ کوشش کریں۔",
+      ),
+    );
+  }
+  if (res.headers.get("X-PowerWise-Offline")) offlineMode = true;
   if (res.status === 204) return;
   if (!res.ok) {
     let err = await res
@@ -53,6 +71,8 @@ async function api(url, method = "GET", data) {
 window.addEventListener("unhandledrejection", (e) => notice(e.reason.message));
 async function refresh() {
   library = await api("library");
+  library.bills ||= [];
+  writeLocal("powerwise-library", library);
 }
 function option(k, label, v) {
   return (
@@ -69,7 +89,8 @@ function label(k) {
   if (k === "rules") return "Rule-based";
   if (k === "you")
     return `You as ${current.player} · others ${current.model ? "AI" : "rules"}`;
-  if (current.source === "live") return "CrewAI · " + (current.model || "GPT-4o mini");
+  if (current.source === "live")
+    return "CrewAI · " + (current.model || "GPT-4o mini");
   return current.source === "recorded"
     ? "CrewAI · Recorded GPT-4o mini"
     : "CrewAI · Scripted preview";
@@ -80,46 +101,69 @@ async function openRun(id, tab = 0) {
   current = data;
   model = data.results.rules ? "rules" : "crew";
   turn = step = 0;
+  try {
+    localStorage.setItem("powerwise-last-run", JSON.stringify({ id, data }));
+  } catch (_) {}
+  if (data.mode === "household") {
+    lastHousehold = { id, data };
+    writeLocal("powerwise-household-run", lastHousehold);
+  }
   page(tab);
 }
 function page(n = 0) {
   stop();
   activePage = n;
-  $("nav").innerHTML = pages
+  const navPages = [4, 1, 0, 2, 5];
+  $("nav").innerHTML = navPages
     .map(
-      (p, i) =>
-        `<button class="${n == i ? "on" : ""}" onclick="page(${i})">${icon(["network", "home", "clock", "chart"][i])}${p}</button>`,
+      (i) =>
+        `<button class="${n === i || (n === 3 && i === 0) ? "on" : ""}" ${n === i ? 'aria-current="page"' : ""} aria-label="${navTitle(i)}" onclick="page(${i})">${icon(["network", "home", "clock", "chart", "bolt", "chart"][i])}<span class=nav-long>${navTitle(i)}</span><span class=nav-short>${navShort(i)}</span></button>`,
     )
     .join("");
   $("main").innerHTML =
-    `<div class=row><div><h1>${["Simulation studio", ...pages.slice(1)][n]}</h1><p class=flex style="margin-top:5px">${icon("home")}<span id=family></span></p></div><div class="flex top-actions"><button onclick="page(1)">${icon("settings")}Configure</button><button onclick="describeNeed()">${icon("chat")}Say what you need</button><button onclick="startPlay()">${icon("users")}Play as a resident</button><button class=primary onclick="launch()">${icon("plus")}New simulation</button></div></div><div id=body></div><footer>${paid ? "Live AI enabled · " + safe(live.model || "") + " · Only live runs you start use the provider" : "Local workspace · Offline decisions and recorded study runs · No provider calls"}</footer>`;
+    `<div class="row page-heading"><div><p class=eyebrow>${t("HOUSEHOLD ENERGY, MADE SIMPLE", "گھر کی بجلی کی آسان منصوبہ بندی")}</p><h1>${navTitle(n)}</h1><p class=flex style="margin-top:8px"><span id=family></span></p></div><div class="flex top-actions">${n === 4 || n === 5 ? "" : `<button class=primary onclick="launch()">${icon("plus")}${t("Make a power plan", "بجلی کا منصوبہ بنائیں")}</button>`}</div></div><div id=body></div><footer><span>${offlineMode ? t("Saved offline view · reconnect to make changes", "محفوظ شدہ منصوبہ · تبدیلی کے لیے رابطہ بحال کریں") : paid ? "Local workspace · CrewAI available · " + safe(live.model || "") : t("Local workspace · Rules work without an AI key", "مقامی ورک اسپیس · قواعد کے لیے AI کی ضرورت نہیں")}</span><span><a href="/docs" target="_blank" rel="noopener">API docs</a> · <button class=text-button onclick="showHelp()">${t("How it works", "یہ کیسے کام کرتا ہے")}</button> · <button class=text-button onclick="clearOffline()">${t("Clear offline copy", "آف لائن نقل مٹائیں")}</button></span></footer>`;
+  $("main").setAttribute("aria-busy", "false");
+  $("main").classList.toggle("research", n === 0 || n === 3);
+  $("main").setAttribute(
+    "dir",
+    n === 0 || n === 3 ? "ltr" : language === "ur" ? "rtl" : "ltr",
+  );
   $("#family").textContent =
     current && !(n === 1 || n === 2)
-      ? current.home.name + " · " + current.scenario.name + (realistic() ? ` · ${current.scenario.start} for ${current.scenario.hours} h` : " · 2-hour outage")
+      ? current.home.name +
+        " · " +
+        current.scenario.name +
+        (realistic()
+          ? ` · ${current.results[model]?.[turn]?.start || current.scenario.start} for ${current.results[model]?.[turn]?.hours || current.scenario.hours} h`
+          : " · 2-hour outage")
       : "Your local workspace";
   const body = $("#body");
+  if (n === 4) return homePage(body);
+  if (n === 5) return costsPage(body);
   if (n === 1) {
-    body.innerHTML = ["homes", "cases"]
-      .map(
-        (kind, i) =>
-          `<section class=panel><div class=row><h2>${i ? "Outage scenarios" : "Households & appliances"}</h2><button onclick="edit('${kind}')">+ Add ${i ? "scenario" : "household"}</button></div>${library[kind].map((x) => `<div class="listing row"><div><h2>${safe(x.name)}</h2><p>${libraryLine(kind, x)}</p></div><div class=buttons><button onclick="edit('${kind}',${x.id})">Edit</button><button onclick="edit('${kind}',${x.id},true)">Duplicate</button><button class=warning onclick="removeItem('${kind}',${x.id})">Delete</button></div></div>`).join("") || "<p>Add one to begin.</p>"}</section>`,
-      )
-      .join("");
+    body.innerHTML =
+      `<section class=setup-banner><div><h2>${t("A few details. A plan that fits your home.", "گھر کی چند تفصیلات سے بہتر منصوبہ بنائیں۔")}</h2><p>${t("Set up your family, appliances, backup and outage times in four short steps.", "چار آسان مراحل میں گھر، آلات، بیک اپ اور بجلی جانے کے اوقات درج کریں۔")}</p></div><button class=primary onclick="startSetup()">${t("Set up my home", "میرا گھر ترتیب دیں")}</button></section>` +
+      ["homes", "cases"]
+        .map(
+          (kind, i) =>
+            `<section class=panel><div class=row><h2>${i ? "Outage scenarios" : "Households & appliances"}</h2><button onclick="edit('${kind}')">+ Add ${i ? "scenario" : "household"}</button></div>${library[kind].map((x) => `<div class="listing row"><div><h2>${safe(x.name)}</h2><p>${libraryLine(kind, x)}</p></div><div class=buttons><button onclick="startSetup(${kind === "homes" ? x.id : selectedPair()[0]?.id},${kind === "cases" ? x.id : selectedPair()[1]?.id})">${t("Edit setup", "تفصیلات بدلیں")}</button><button onclick="edit('${kind}',${x.id},true)">Duplicate</button><button class=warning onclick="removeItem('${kind}',${x.id})">Delete</button></div></div>`).join("") || "<p>Add one to begin.</p>"}</section>`,
+        )
+        .join("");
     return;
   }
   if (n === 2) {
     body.innerHTML =
-      `<section class=panel><h2>Saved runs</h2>${library.runs.map((r) => `<div class="listing row"><div><b>#${r.id} · ${safe(r.family)} / ${safe(r.name)}</b><p>${new Date(r.created).toLocaleString()} · ${r.mode === "household" ? "" : "Older one-hour model · "}${r.models.map((m) => (m === "rules" ? "Rules" : m === "you" ? "Played by a person" : r.source === "live" ? "CrewAI " + safe(r.model || "GPT-4o mini") : "CrewAI preview")).join(" + ")}</p></div><div class=buttons><button onclick="openRun(${r.id})">Replay</button><button onclick="openRun(${r.id},3)">Results</button><button class=warning onclick="removeItem('runs',${r.id})">Delete</button></div></div>`).join("") || "<p>No saved simulations yet.</p>"}</section>` +
+      `<section class=panel><h2>Saved runs</h2>${library.runs.map((r) => `<div class="listing row"><div><b>#${r.id} · ${safe(r.family)} / ${safe(r.name)}</b><p>${new Date(r.created).toLocaleString(undefined, { timeZone: "Asia/Karachi" })} · ${r.mode === "household" ? "" : "Older one-hour model · "}${r.models.map((m) => (m === "rules" ? "Rules" : m === "you" ? "Played by a person" : r.source === "live" ? "CrewAI " + safe(r.model || "GPT-4o mini") : "CrewAI preview")).join(" + ")}</p></div><div class=buttons><button onclick="openRun(${r.id})">Replay</button><button onclick="openRun(${r.id},3)">Results</button><button class=warning onclick="removeItem('runs',${r.id})">Delete</button></div></div>`).join("") || "<p>No saved simulations yet.</p>"}</section>` +
       studyPicker();
     return;
   }
   if (!current) {
     body.innerHTML =
-      '<section class=panel><h2>Start with a household</h2><p>Create a simulation or reopen a recorded run.</p><br><button onclick="launch()">Start simulation</button></section>' +
+      `<section class="panel empty-state"><div class=empty-icon>${icon("network")}</div><h2>See how your household shares power</h2><p>Watch requests become a power plan. Use fixed rules, compare live CrewAI residents, or take a resident’s place.</p><div class=actions><button class=primary onclick="launch()">Start a simulation</button><button onclick="startPlay()">Play as a resident</button></div><details><summary>About rules and CrewAI</summary><p>Both use the same scheduler and physical constraints. Rules make local decisions. CrewAI asks one AI agent per resident to offer changes.${paid ? " Live AI is configured." : " Live AI is currently unavailable. Configure a provider key in .env and restart the server to enable it."}</p></details></section>` +
       studyPicker();
     return;
   }
-  body.innerHTML = `<div class=toolbar><div class=actions><select aria-label="Agent engine" onchange="model=this.value;step=0;page(activePage)">${Object.keys(
+  body.innerHTML = `<div class="actions simulation-actions"><button onclick="describeNeed()">${icon("chat")}Say what you need</button><button onclick="startPlay()">${icon("users")}Play as a resident</button><span class=helper>Rules and CrewAI share the same scheduler.</span></div><div class=toolbar><div class=actions><select aria-label="Agent engine" onchange="model=this.value;step=0;page(activePage)">${Object.keys(
     current.results,
   )
     .map((k) => option(k, label(k), model))
@@ -230,14 +274,16 @@ function compareRuns() {
   const models = Object.keys(current.results).sort().reverse();
   $("#stage").innerHTML =
     `<div class=toolbar><p>${current.source === "live" ? safe(current.model || "GPT-4o mini") + " · Saved response" : current.source === "recorded" ? "Recorded GPT-4o mini responses · Historical usage" : realistic() ? (current.player ? `Played as ${safe(current.player)} · No AI used` : "Fixed rules · No AI used") : "Offline · Preview runs use scripted responses."} </p><div class=actions><button onclick="downloadRun()">Export JSON</button><button onclick="downloadRun(true)">Metrics CSV</button></div></div>
- ${realistic() ? householdCompare() : `<div class=grid style="grid-template-columns:repeat(auto-fit,minmax(min(390px,100%),1fr))">${models
-   .map((k) => {
-     const m = stats(k, turn);
-     return `<section class=panel><div class=row><h2>${label(k)}</h2><button onclick="model='${k}';step=0;page()">Replay</button></div><br><h2>${m.served} of ${current.home.people.length} served · ${m.energy_wh} Wh used</h2><p>${m.full} full sessions · ${m.minimum} min minimum · Jain fairness ${m.fairness ?? "—"}</p><p>${m.repeated_cuts} repeat cuts · ${m.calls} provider calls · ${m.tokens} tokens</p>${schedule(k)}<details><summary>Negotiation transcript</summary>${current.results[k][turn].messages.map(([r, n, m]) => "<p><b>" + safe(n) + "</b> · " + safe(m) + "</p>").join("")}</details></section>`;
-   })
-   .join(
-     "",
-   )}</div>`}<p>${realistic() ? "Both versions start from the same first outage. Later outages can differ because each version drains its own battery. Fairness compares the share of requests served per resident and reaches 1 when all shares are equal." : "Bars show minutes from outage start. Jain fairness reaches 1 when everyone gets equal time. A repeat cut is a shortened session after another shortened session."}</p>${realistic() ? "<div></div>" : studyPicker()}`;
+ ${
+   realistic()
+     ? householdCompare()
+     : `<div class=grid style="grid-template-columns:repeat(auto-fit,minmax(min(390px,100%),1fr))">${models
+         .map((k) => {
+           const m = stats(k, turn);
+           return `<section class=panel><div class=row><h2>${label(k)}</h2><button onclick="model='${k}';step=0;page()">Replay</button></div><br><h2>${m.served} of ${current.home.people.length} served · ${m.energy_wh} Wh used</h2><p>${m.full} full sessions · ${m.minimum} min minimum · Jain fairness ${m.fairness ?? "—"}</p><p>${m.repeated_cuts} repeat cuts · ${m.calls} provider calls · ${m.tokens} tokens</p>${schedule(k)}<details><summary>Negotiation transcript</summary>${current.results[k][turn].messages.map(([r, n, m]) => "<p><b>" + safe(n) + "</b> · " + safe(m) + "</p>").join("")}</details></section>`;
+         })
+         .join("")}</div>`
+ }<p>${realistic() ? "Both versions start from the same first outage. Later outages can differ because each version drains its own battery. Fairness compares the share of requests served per resident and reaches 1 when all shares are equal." : "Bars show minutes from outage start. Jain fairness reaches 1 when everyone gets equal time. A repeat cut is a shortened session after another shortened session."}</p>${realistic() ? "<div></div>" : studyPicker()}`;
   if (realistic()) bindTips();
 }
 function downloadRun(csv = false) {
@@ -261,9 +307,9 @@ function downloadRun(csv = false) {
 
 function dialog(title, contents, action, submit) {
   stop();
-  if (activePage === 0 && current) paint();
+  if (activePage === 0 && current && eventData && $("#stage")) paint();
   const d = $("dialog");
-  d.innerHTML = `<form><div class=row><h2>${title}</h2><button type=button onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>${contents}<p role=alert class=warning></p><br><button class=primary>${action}</button></form>`;
+  d.innerHTML = `<form><div class="row dialog-heading"><h2 id=dialog-title>${title}</h2><button type=button onclick="this.closest('dialog').close()" aria-label="Close">✕</button></div>${contents}<p role=alert class=warning></p><br><button class=primary>${action}</button></form>`;
   const form = d.querySelector("form");
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -291,7 +337,9 @@ function field(k, title, v, min = 0, max = 100000, inc = 1) {
 }
 function readFields(node) {
   return Object.fromEntries(
-    Array.from(node.querySelectorAll("input,select,textarea")).map((el) => [
+    Array.from(
+      node.querySelectorAll("input[name],select[name],textarea[name]"),
+    ).map((el) => [
       el.name,
       el.type === "number"
         ? +el.value
@@ -306,29 +354,54 @@ async function removeItem(kind, id) {
     !confirm(
       kind === "runs"
         ? "Permanently delete this saved run?"
-        : "Delete this entry? Existing runs keep their own copy.",
+        : kind === "homes"
+          ? "Delete this household and its bill diary? Saved runs keep their own copy."
+          : "Delete this entry? Existing runs keep their own copy.",
     )
   )
     return;
   await api(kind + "/" + id, "DELETE");
-  if (kind === "runs" && id === runId) current = null;
+  if (kind === "runs" && id === runId) {
+    current = null;
+    localStorage.removeItem("powerwise-last-run");
+  }
   await refresh();
   page(activePage);
 }
 async function init() {
-  live = await api("mode");
-  paid = live.live;
-  await refresh();
-  if (library.runs.length) await openRun(library.runs[0].id);
-  else if (library.homes.length && library.cases.length) {
-    const run = await api("runs", "POST", {
-      home: library.homes.at(-1).id,
-      scenario: library.cases.at(-1).id,
-      engine: "rules",
-    });
+  applyLanguage();
+  try {
+    live = await api("mode");
+    paid = live.live;
     await refresh();
-    await openRun(run.id);
-  } else page();
+    const saved = readLocal("powerwise-last-run", null);
+    if (saved && library.runs.some((r) => r.id === saved.id)) {
+      current = await api("runs/" + saved.id);
+      runId = saved.id;
+      model = current.results.rules ? "rules" : "crew";
+    }
+    writeLocal("powerwise-library", library);
+  } catch (err) {
+    library = readLocal("powerwise-library", null);
+    const saved = readLocal("powerwise-last-run", null);
+    if (!library) {
+      $("main").setAttribute("aria-busy", "false");
+      $("main").innerHTML =
+        `<section class="panel empty-state"><h1>PowerWise is unavailable</h1><p>${safe(err.message)}</p><button class=primary onclick="location.reload()">Try again</button></section>`;
+      return;
+    }
+    offlineMode = true;
+    paid = false;
+    if (saved) {
+      current = saved.data;
+      runId = saved.id;
+      model = current.results.rules ? "rules" : "crew";
+    }
+  }
+  library.bills ||= [];
+  page(4);
+  if ("serviceWorker" in navigator)
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 init();
 

@@ -30,7 +30,7 @@ function residentList(form, allowed) {
 function describeNeed() {
   if (!ready()) return;
   if (!paid) {
-    notice("This needs live AI. Add a key in .env and restart, or edit the household by hand.");
+    notice(t("AI requests are not enabled. You can edit appliances and priorities in My household.", "AI درخواستیں فعال نہیں ہیں۔ میرا گھر میں آلات اور ترجیحات بدل سکتے ہیں۔"));
     return;
   }
   dialog(

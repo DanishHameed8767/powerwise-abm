@@ -13,7 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from powerwise.providers import live_allowed, live_provider, setting
-from web.simulation import Household, Scenario, Request, Words, Play, simulate, archive, example, understand, play
+from powerwise.household import run_outages
+from web.simulation import Bill, Household, Preview, Scenario, Request, Words, Play, simulate, archive, example, understand, play
 
 
 def db():
@@ -40,7 +41,7 @@ async def lifespan(app):
 
 
 # Households saved by the earlier one-hour model stay in the table as "homes" and "cases".
-KINDS = dict(homes="households", cases="outages", runs="runs")
+KINDS = dict(homes="households", cases="outages", runs="runs", bills="bills")
 
 app = FastAPI(title="PowerWise", lifespan=lifespan)
 app.add_middleware(
@@ -128,9 +129,57 @@ def edit_case(key: int, case: Scenario):
     return save("cases", case, key)
 
 
-@app.delete("/api/{kind}/{key}", status_code=204)
-def delete(kind: Literal["homes", "cases", "runs"], key: int):
+@app.post("/api/bills", status_code=201)
+def create_bill(bill: Bill):
+    return save_bill(bill)
+
+
+@app.put("/api/bills/{key}")
+def edit_bill(key: int, bill: Bill):
+    return save_bill(bill, key)
+
+
+def save_bill(bill, key=None):
     with db() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(425135)")
+        fetch(conn, "homes", bill.home)
+        if key is not None:
+            fetch(conn, "bills", key)
+        duplicate = conn.execute(
+            "SELECT id FROM pw_studio WHERE kind='bills' AND data->>'home'=%s AND data->>'month'=%s AND (%s::bigint IS NULL OR id<>%s)",
+            (str(bill.home), bill.month, key, key),
+        ).fetchone()
+        if duplicate:
+            raise HTTPException(409, "This month already has a bill. Edit that bill instead.")
+        if key is None:
+            row = conn.execute("INSERT INTO pw_studio(kind,data) VALUES ('bills',%s) RETURNING id", (Jsonb(bill.model_dump()),))
+        else:
+            row = conn.execute("UPDATE pw_studio SET data=%s WHERE kind='bills' AND id=%s RETURNING id", (Jsonb(bill.model_dump()), key))
+        return row.fetchone()
+
+
+@app.post("/api/preview")
+def preview(request: Preview):
+    """Compare one longer first outage locally without saving or calling AI."""
+    with db() as conn:
+        home = Household.model_validate(fetch(conn, "homes", request.home))
+        original = Scenario.model_validate(fetch(conn, "cases", request.scenario))
+    if original.hours + request.extra_hours > 12:
+        raise HTTPException(422, "The longer outage must fit within 12 hours.")
+    base = original.model_copy(update={"steps": 1, "outages": []})
+    longer = base.model_copy(update={"hours": base.hours + request.extra_hours})
+    try:
+        return dict(baseline=run_outages(home, base)[0], longer=run_outages(home, longer)[0])
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.delete("/api/{kind}/{key}", status_code=204)
+def delete(kind: Literal["homes", "cases", "runs", "bills"], key: int):
+    with db() as conn:
+        if kind == "homes":
+            conn.execute("SELECT pg_advisory_xact_lock(425135)")
+            conn.execute("DELETE FROM pw_studio WHERE kind='bills' AND data->>'home'=%s", (str(key),))
         if not conn.execute(
             "DELETE FROM pw_studio WHERE kind=%s AND id=%s", (KINDS[kind], key)
         ).rowcount:

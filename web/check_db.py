@@ -27,11 +27,25 @@ def check(client):
     res = client.post("/api/runs", json=payload)
     assert res.status_code == 201, res.text
     key = res.json()["id"]
+    before = len(client.get("/api/library").json()["runs"])
+    preview = client.post("/api/preview", json=dict(home=ids["homes"], scenario=ids["cases"], extra_hours=1))
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["longer"]["hours"] == 4
+    assert len(client.get("/api/library").json()["runs"]) == before
+    bill = dict(home=ids["homes"], month="2026-12", units=200.0, total_rs=9000.0, note="Test bill")
+    res = client.post("/api/bills", json=bill)
+    assert res.status_code == 201, res.text
+    bill_id = res.json()["id"]
+    assert client.post("/api/bills", json=bill).status_code == 409
+    assert client.post("/api/bills", json=dict(bill, home=999999999)).status_code == 404
+    assert client.put(f"/api/bills/{bill_id}", json=dict(bill, total_rs=9500.0)).status_code == 200
+    assert client.get("/api/library").json()["bills"][0]["total_rs"] == 9500
     for kind, entry in ids.items():
         url = f"/api/{kind}/{entry}"
         assert client.delete(url).status_code == 204
         assert client.delete(url).status_code == 404
     assert client.post("/api/runs", json=payload).status_code == 404
+    assert client.get("/api/library").json()["bills"] == []
     run = client.get(f"/api/runs/{key}").json()
     assert run["home"]["appliances"][0]["watts"] == 145
     assert run["scenario"]["name"] == "Edited cases"

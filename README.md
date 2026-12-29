@@ -1,6 +1,6 @@
-# PowerWise studio
+# PowerWise household planner
 
-Use [the web studio guide](STUDIO.md) to run the FastAPI and PostgreSQL application. With dependencies installed, use `bash studio.sh` and open http://127.0.0.1:8550/. Offline mode is the default.
+Use [the web studio guide](STUDIO.md) to run the FastAPI and PostgreSQL application. With dependencies installed, use `bash studio.sh` and open http://127.0.0.1:8550/. The app opens with a guided household planner. Set up people, appliances, backup and outage times in four steps; essentials appear first in the resulting plan. English/Urdu controls, mobile layouts, partial battery charge, timed recharging, solar/generator estimates, a bill diary and offline saved views are included. The full simulation, rule-based/CrewAI negotiation, resident participation, recorded experiments and exports remain available. Rules are the default and need no AI key.
 
 ## Legacy research interfaces and reproduction instructions
 

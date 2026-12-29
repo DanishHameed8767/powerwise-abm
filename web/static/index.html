@@ -1,26 +1,44 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>PowerWise | Simulation studio</title>
-  <link rel="stylesheet" href="studio.css" />
-  <header>
-    <div class="logo"><i data-i="bolt"></i>PowerWise</div>
-    <nav></nav>
-    <a
-      href="/docs"
-      target="_blank"
-      rel="noopener"
-      style="color: var(--v); font-weight: 600"
-      >API docs</a
-    >
-  </header>
-  <main></main>
-  <dialog></dialog>
-  <script src="player.js"></script>
-  <script src="household.js"></script>
-  <script src="home-view.js"></script>
-  <script src="people.js"></script>
-  <script src="app.js"></script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#154d3e" />
+    <title>PowerWise | Your household power plan</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="studio.css" />
+    <link rel="stylesheet" href="planner.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header>
+      <a
+        class="logo"
+        href="#home"
+        onclick="
+          page(4);
+          return false;
+        "
+        aria-label="PowerWise home"
+        ><i data-i="bolt"></i
+        ><span
+          >PowerWise<small class="brand-caption"
+            >A little planning. More power.</small
+          ></span
+        ></a
+      >
+      <nav aria-label="Main navigation"></nav>
+      <button id="language" onclick="switchLanguage()" lang="ur">اردو</button>
+    </header>
+    <main id="main" tabindex="-1" aria-busy="true">
+      <p class="loading">Opening your household planner…</p>
+    </main>
+    <dialog aria-labelledby="dialog-title"></dialog>
+    <script src="player.js"></script>
+    <script src="household.js"></script>
+    <script src="home-view.js"></script>
+    <script src="people.js"></script>
+    <script src="planner-ui.js"></script>
+    <script src="app.js"></script>
+  </body>
 </html>

@@ -13,14 +13,44 @@ Open http://127.0.0.1:8550/ and keep that terminal running. Use Ctrl+C to stop t
 
 This is a local, single-workspace application. The database contains names and transcripts. Anyone using the local app shares that workspace. API routes are documented at /docs.
 
-## Supervisor demonstration
+## Everyday household planning
 
-1. Open Simulation. Press Play to follow the negotiation, then jump to power delivery. Times are clock times. Each step is 15 minutes. The home view shows what each appliance is promised after every message, then what is running. The replay ends with a plain-language result beside the conversation, compared with the other version if the run has one. The four numbered steps jump between requests, negotiation, plan and delivery.
-2. Choose Households. A home has up to six residents and 16 appliances. Each appliance has an owner or is Shared, a wattage, a running time, a priority, a time window and optional alternatives: a shorter time, a low setting, or separate intervals. Motors can have a start-up surge.
-3. Edit an outage scenario to set its start, length and number of outages, and the battery, inverter and recharge. Usable energy is battery x safe share x inverter efficiency, minus the emergency reserve.
-4. New simulation, then choose fixed rules, or fixed rules and live AI. Both begin with the same first outage. Battery charge and service history then evolve separately.
-5. View results compares critical needs met, requests served, energy, fairness between residents and appliances that never ran. Export JSON or CSV from there.
-6. Run history also opens runs from the earlier one-hour model and the 24 recorded study pairs. Households saved by the earlier model remain in the database but are not listed.
+The app opens on **My power plan**, with a clearly labelled example household on a fresh workspace. Choose **Set up my home** for a four-step setup:
+
+1. Name the household, optionally enter a city, and add up to 12 people or family groups.
+2. Choose appliances from editable presets. Mark what is essential, important or able to wait. Mark which appliances are actually connected to backup. “Keep on throughout each outage” makes the duration grow with the outage; fixed-time tasks retain their requested duration. Up to 30 appliances are supported.
+3. Choose UPS/battery, solar, generator, mixed sources or no backup. Battery setup uses the bank voltage and Ah rating and asks for **current** charge. Battery protection, charging and output limits are under expandable settings. Solar must actually be available during grid outages; an ordinary grid-tied installation should not be assumed to provide backup.
+4. Enter individual outage times, days and durations in 15-minute increments, from 15 minutes to 12 hours. Day 1 is the first day of this relative calendar. Put outages in order without overlaps. Grid power is assumed available between them. Save and make a plan using local rules, or explicitly choose a rules/CrewAI comparison if a provider is configured.
+
+The home screen lists essentials first and explains which appliances get power or must wait. Update battery charge and regenerate the plan as conditions change. **Test +1 hour** compares the first outage with one extra hour using rules only. It creates no saved run and makes no AI call. Fixed-time requests keep the same duration; appliances marked “throughout outage” require more energy. The plan is an estimate, not a live connection or an equipment controller.
+
+English and Urdu are available for the guided setup and everyday planner. Detailed simulation transcripts and some technical settings remain in English. The interface supports mobile layouts, keyboard focus and reduced motion.
+
+## Simulation and research workflow
+
+1. Open **Simulation**, then make a plan or open a run from **History**. Press Play to follow the negotiation, or jump between requests, negotiation, plan and delivery. Each delivery step is 15 minutes. The home view shows what each appliance is promised after every message and then what is running.
+2. Switch between engines and individual outages. Each outage uses its own clock time, duration and battery state. The replay ends with a plain-language result beside the conversation, compared with the other version if one exists.
+3. **View results** compares essential needs met, requests served, energy, fairness and appliances that never ran. Export JSON or CSV; exports include the household/scenario snapshot, and CSV includes outage times, charging and estimated fuel cost.
+4. **Play as a resident** lets a person make concessions during the first outage and compares that result with rules. **Say what you need** uses live AI to draft an editable appliance request.
+5. **History** also contains the 24 recorded study pairs and the older one-hour model. Households saved by the earlier model remain in the database but are not listed. Recorded experiments stay separate from the newer household simulation.
+
+Old scenarios keep their original full initial battery and fixed `recharge_wh` defaults. When editing one in the setup wizard, a checkbox preserves fixed recharge until the user switches to a charger input. New guided scenarios use charger watts × grid-on hours × charging efficiency, capped at full capacity. Existing run snapshots are not rewritten.
+
+## Power sources and model limits
+
+Battery usable energy respects the protected share, inverter efficiency and emergency reserve. Initial charge is an estimate supplied by the user, not assumed full for a newly guided setup. Charge and fairness history carry across outages independently for each engine.
+
+Solar follows a simple sine-shaped daylight profile scaled by the user's expected usable midday output and daylight hours. It is not a weather forecast. Solar-only setups without batteries show a clear notice when an outage is outside those hours or only partly covered by daylight. The setup wizard previews this notice before saving; existing saved results also show the explanation without rewriting their snapshots. Generator power is available for the configured start offset and running duration in each outage; fuel cost is running hours × user-entered litres/hour × Rs/litre. All sources share one continuous and motor starting output limit, so the user must configure values appropriate to the actual wiring.
+
+The scheduler enforces energy **at every time slot**, including a finite battery store and source curtailment. It cannot use future solar to power an earlier task, store energy without a battery, or discharge below the protected reserve. Surplus sources can recharge the simplified store during an outage. Storage uses an AC-equivalent energy budget with fixed inverter efficiency; separate source-to-battery charging losses and charger power limits during outages are omitted. Grid recharging uses the separate configured charging efficiency. Battery ageing, chemistry, temperature, discharge-rate effects and detailed appliance duty cycles are also omitted. Presets are editable estimates, not measurements. Do not use this simulator to plan power for medical equipment.
+
+## Electricity costs and offline use
+
+**Electricity costs** stores one bill per household and month: units, total rupees and an optional note. The database rejects duplicate months. Editing a bill updates it; deleting a household deletes its bill diary while saved runs retain their snapshots. No bill reference number or CNIC is collected.
+
+The calculator uses user-entered normal/peak rates, fixed charges and taxes/adjustments. Peak units are part of total units, not extra. It is a transparent flat-rate estimate, **not an official tariff, slab, protected-consumer eligibility or solar settlement calculator**. Check the current bill for applicable rates and conditions.
+
+After an online visit, a service worker caches the app files and read-only library/run responses. The browser also stores the latest household plan so that viewing a research replay does not replace the everyday plan. Saved views can reopen without the local server; creating or editing plans still needs the server. Writes and AI requests are never queued or replayed offline. **Clear offline copy** removes this app's cached data and unregisters its worker. A later connected visit creates a new copy. This remains a local shared workspace, not a hosted multi-household account service.
 
 ## How the household model decides
 
@@ -50,4 +80,4 @@ Live inference is disabled by default. To enable it, copy .env.example to .env, 
 
 ## Tests
 
-Run bash studio.sh --check for PostgreSQL CRUD and snapshot checks in a disposable schema. With pytest installed, run .venv/bin/python -m pytest tests/test_studio.py -q for offline agent checks. The older Streamlit research scripts and their additional dependencies remain in the original repository for reproducing older work.
+Run bash studio.sh --check for PostgreSQL CRUD and snapshot checks in a disposable schema. With pytest installed, run .venv/bin/python -m pytest -q for the full suite. tests/test_energy_planner.py covers partial charge, calendar gaps, source timing, battery capacity, disconnected circuits, continuous loads and first-outage resident play. The older Streamlit research scripts and their additional dependencies remain in the original repository for reproducing older work.
