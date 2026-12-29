@@ -121,7 +121,7 @@ ${plant(47, 196)}${plant(750, 208)}${plant(54, 272)}${plant(748, 276)}${plant(36
 let house = location.hash !== "#network";
 function changeView() {
   house = !house;
-  location.hash = house ? "house" : "network";
+  // Switching the legacy visualization does not change the current route.
   paint();
 }
 function paint() {
@@ -237,11 +237,7 @@ function paint() {
     log.push([
       -1,
       t === plan.slots
-        ? "Outage complete. " +
-          plan.served +
-          " of " +
-          plan.asked +
-          " served."
+        ? "Outage complete. " + plan.served + " of " + plan.asked + " served."
         : active.length
           ? "Supplying " + active.join(", ") + " for 15 minutes."
           : "No devices scheduled this interval.",

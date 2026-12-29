@@ -5,15 +5,15 @@ const NEEDS = [
   "My phone is at 5% and I expect a call at 9",
 ];
 const homeSelect = () =>
-  `<label>Household<select name=home>${library.homes.map((h) => option(h.id, h.name, null)).join("")}</select></label><label>Outage<select name=scenario>${library.cases.map((c) => option(c.id, `${c.name} · ${c.start} for ${c.hours} h`, null)).join("")}</select></label>`;
+  `<label>Household<select name=home>${library.homes.map((h) => option(h.id, h.name, chosenHome()?.id)).join("")}</select></label><label>Outage<select name=scenario>${library.cases.map((c) => option(c.id, `${c.name} · ${c.start} for ${c.hours} h`, chosenCase()?.id)).join("")}</select></label>`;
 const chosen = (v) => [
   library.homes.find((h) => h.id == v.home),
   library.cases.find((c) => c.id == v.scenario),
 ];
 function ready() {
   if (library.homes.length && library.cases.length) return true;
-  page(1);
-  notice("Add a household and an outage scenario first.");
+  plannerStart();
+  notice("Choose a household and power settings before participating.");
 }
 // Keep a resident list in step with the chosen household.
 function residentList(form, allowed) {
@@ -30,7 +30,7 @@ function residentList(form, allowed) {
 function describeNeed() {
   if (!ready()) return;
   if (!paid) {
-    notice(t("AI requests are not enabled. You can edit appliances and priorities in My household.", "AI درخواستیں فعال نہیں ہیں۔ میرا گھر میں آلات اور ترجیحات بدل سکتے ہیں۔"));
+    notice(t("AI requests are not enabled. Use Plan an outage → Household to edit appliances and priorities.", "AI درخواستیں فعال نہیں ہیں۔ گھر کی تفصیلات میں آلات اور ترجیحات بدل سکتے ہیں۔"));
     return;
   }
   dialog(
@@ -144,7 +144,7 @@ function startPlay() {
 <label>Play as<select name=person></select></label>
 <label>The others decide by<select name=others><option value=rules>Fixed rules</option>${paid ? `<option value=live>Live AI · ${safe(live.model)}</option>` : ""}</select></label>
 <p>Only people who can shorten or lower an appliance are listed. With live AI, appliance details and each person’s situation are sent to the AI service, without names.</p>`,
-    "Start",
+    "Start resident simulation",
     async (form) => {
       const v = readFields(form);
       await playTurn({

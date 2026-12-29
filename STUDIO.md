@@ -15,24 +15,28 @@ This is a local, single-workspace application. The database contains names and t
 
 ## Everyday household planning
 
-The app opens on **My power plan**, with a clearly labelled example household on a fresh workspace. Choose **Set up my home** for a four-step setup:
+The planner has four visible stages. The numbered navigation shows your current stage and lets you return to completed steps:
 
-1. Name the household, optionally enter a city, and add up to 12 people or family groups.
-2. Choose appliances from editable presets. Mark what is essential, important or able to wait. Mark which appliances are actually connected to backup. “Keep on throughout each outage” makes the duration grow with the outage; fixed-time tasks retain their requested duration. Up to 30 appliances are supported.
-3. Choose UPS/battery, solar, generator, mixed sources or no backup. Battery setup uses the bank voltage and Ah rating and asks for **current** charge. Battery protection, charging and output limits are under expandable settings. Solar must actually be available during grid outages; an ordinary grid-tied installation should not be assumed to provide backup.
-4. Enter individual outage times, days and durations in 15-minute increments, from 15 minutes to 12 hours. Day 1 is the first day of this relative calendar. Put outages in order without overlaps. Grid power is assumed available between them. Save and make a plan using local rules, or explicitly choose a rules/CrewAI comparison if a provider is configured.
+1. **Household & appliances** — create or select a household. Add people or family groups and choose appliances. Mark essential, important or flexible needs and which appliances are connected to backup. “Keep on throughout each outage” grows with the outage; fixed tasks keep their duration. **Save household & set power** saves only the household and opens stage 2. Existing households use **Continue to power & outages**.
+2. **Power & outages** — select saved settings or choose **Add power & outage settings**. Choose UPS/battery, solar, generator, mixed sources or no backup. Enter current battery charge and ordered outage times. Advanced limits remain expandable. **Save power settings & review** saves these settings and opens stage 3; it does not run the simulation. Existing settings use **Continue to review & run**.
+3. **Review & run** — check both summaries and use their change/edit actions if needed. Choose **Rules only**, or **Compare rules with CrewAI** when a provider is configured. Live AI requires explicit consent. Select **Run simulation & view results** to calculate and save the run.
+4. **Results** — essentials appear first in the appliance plan, followed by metrics, schedules and transcripts. Choose **Watch the simulation** for the negotiation replay, or **Change power & outage settings** to revise inputs. A saved result is offered only when its snapshot matches the selected settings; changed settings need a fresh run.
 
-The home screen lists essentials first and explains which appliances get power or must wait. Update battery charge and regenerate the plan as conditions change. **Test +1 hour** compares the first outage with one extra hour using rules only. It creates no saved run and makes no AI call. Fixed-time requests keep the same duration; appliances marked “throughout outage” require more energy. The plan is an estimate, not a live connection or an equipment controller.
+The top navigation separates **Plan an outage**, **Simulation**, **Saved results & research**, and **Electricity costs**. Returning to the planner resumes the selected household and power setup. Browser Back and refresh preserve the current stage; saved results and playback have links with their run ID. Saved simulations display their own household and setup names, including when they differ from the currently selected planner inputs.
+
+Households support up to 12 people/groups and 30 appliances. Outages use 15-minute increments, from 15 minutes to 12 hours; day 1 begins a relative calendar. Grid power is assumed available between outages. Solar must actually work during grid outages; ordinary grid-tied panels should not be assumed to provide backup. Battery protection, charging and output limits remain expandable.
+
+**Test one extra hour** on the review page compares the first outage with one extra hour using rules only. It creates no saved run and makes no AI call. Fixed-time requests keep their duration; “throughout outage” appliances require more energy. The plan is an estimate, not a live connection or an equipment controller.
 
 English and Urdu are available for the guided setup and everyday planner. Detailed simulation transcripts and some technical settings remain in English. The interface supports mobile layouts, keyboard focus and reduced motion.
 
 ## Simulation and research workflow
 
-1. Open **Simulation**, then make a plan or open a run from **History**. Press Play to follow the negotiation, or jump between requests, negotiation, plan and delivery. Each delivery step is 15 minutes. The home view shows what each appliance is promised after every message and then what is running.
+1. Open **Simulation**, then choose **Review settings for a new run** or open a run from **Saved results & research**. Press Play to follow the negotiation, or jump between requests, negotiation, plan and delivery. Each delivery step is 15 minutes. The home view shows what each appliance is promised after every message and then what is running.
 2. Switch between engines and individual outages. Each outage uses its own clock time, duration and battery state. The replay ends with a plain-language result beside the conversation, compared with the other version if one exists.
 3. **View results** compares essential needs met, requests served, energy, fairness and appliances that never ran. Export JSON or CSV; exports include the household/scenario snapshot, and CSV includes outage times, charging and estimated fuel cost.
 4. **Play as a resident** lets a person make concessions during the first outage and compares that result with rules. **Say what you need** uses live AI to draft an editable appliance request.
-5. **History** also contains the 24 recorded study pairs and the older one-hour model. Households saved by the earlier model remain in the database but are not listed. Recorded experiments stay separate from the newer household simulation.
+5. **Saved results & research** also contains the 24 recorded study pairs and the older one-hour model. Households saved by the earlier model remain in the database but are not listed. Recorded experiments stay separate from the newer household simulation.
 
 Old scenarios keep their original full initial battery and fixed `recharge_wh` defaults. When editing one in the setup wizard, a checkbox preserves fixed recharge until the user switches to a charger input. New guided scenarios use charger watts × grid-on hours × charging efficiency, capped at full capacity. Existing run snapshots are not rewritten.
 
@@ -81,3 +85,11 @@ Live inference is disabled by default. To enable it, copy .env.example to .env, 
 ## Tests
 
 Run bash studio.sh --check for PostgreSQL CRUD and snapshot checks in a disposable schema. With pytest installed, run .venv/bin/python -m pytest -q for the full suite. tests/test_energy_planner.py covers partial charge, calendar gaps, source timing, battery capacity, disconnected circuits, continuous loads and first-outage resident play. The older Streamlit research scripts and their additional dependencies remain in the original repository for reproducing older work.
+
+The optional `tests/browser_navigation.cjs` checks the household → power → review → results journey, explicit run creation, browser Back/refresh, stale results, playback, mobile/Urdu layout, offline viewing and recorded research. It requires `playwright-core`, Chromium, and a running test workspace:
+
+```sh
+POWERWISE_TEST_URL=http://127.0.0.1:8551 NODE_PATH=/path/to/node_modules node tests/browser_navigation.cjs
+```
+
+The test creates and removes its own records and disables live AI calls. Use `CHROMIUM_PATH` if Chromium is installed elsewhere.

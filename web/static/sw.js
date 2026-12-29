@@ -1,5 +1,5 @@
 // A local offline copy. Writes and provider requests are never replayed or cached.
-const CACHE = "powerwise-v3";
+const CACHE = "powerwise-v4";
 const ASSETS = [
   "/",
   "/index.html",
@@ -11,6 +11,7 @@ const ASSETS = [
   "/home-view.js",
   "/people.js",
   "/planner-ui.js",
+  "/journey.js",
   "/app.js",
 ];
 self.addEventListener("install", (event) => {

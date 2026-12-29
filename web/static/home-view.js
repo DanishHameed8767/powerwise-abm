@@ -396,7 +396,7 @@ const OUTCOMES = {
   deferred: ["✕", "None"],
   impossible: ["–", "Can't run"],
 };
-function householdCompare() {
+function householdCompare(showNotice = true) {
   const engines = Object.keys(current.results).sort().reverse(),
     m = engines.map((k) => householdStats(k, turn)),
     count = current.scenario.steps;
@@ -415,7 +415,7 @@ function householdCompare() {
     .map((k) => `<th scope=col>${safe(label(k))}</th>`)
     .join("");
   const outages = Array.from({ length: count }, (_, i) => i);
-  return `${sourceNoticeHTML(current.scenario, current.results[model][turn])}<section class=panel><h2>Outage ${turn + 1} at a glance</h2><div class=scroll><table class=compare><thead><tr><th></th>${head}</tr></thead><tbody>${rows.map(([name, f]) => `<tr><th scope=row>${name}</th>${m.map((x) => `<td>${f(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+  return `${showNotice ? sourceNoticeHTML(current.scenario, current.results[model][turn]) : ""}<section class=panel><h2>Outage ${turn + 1} at a glance</h2><div class=scroll><table class=compare><thead><tr><th></th>${head}</tr></thead><tbody>${rows.map(([name, f]) => `<tr><th scope=row>${name}</th>${m.map((x) => `<td>${f(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
 ${engines.map((k) => (current.results[k][turn].approximate ? `<p>${safe(label(k))}: this is a large household. The number served is proven best, but slightly more full-length sessions may be possible.</p>` : "")).join("")}</section>
 <section class=panel><h2>What each appliance got</h2><p>${Object.entries(
     OUTCOMES,

@@ -27,19 +27,20 @@ const priorityName = (n) =>
 function navTitle(n) {
   return [
     t("Simulation", "سمولیشن"),
-    t("My household", "میرا گھر"),
-    t("History", "پچھلے منصوبے"),
+    t("Household & appliances", "گھر اور آلات"),
+    t("Saved results & research", "محفوظ نتائج اور تحقیق"),
     t("Results", "نتائج"),
-    t("My power plan", "بجلی کا منصوبہ"),
+    t("Review & run", "جائزہ اور سمولیشن"),
     t("Electricity costs", "بجلی کے اخراجات"),
+    t("Power & outages", "بجلی اور اوقات"),
   ][n];
 }
 function navShort(n) {
   return {
-    4: t("Plan", "منصوبہ"),
+    4: t("Planner", "منصوبہ"),
     1: t("Household", "گھر"),
     0: t("Simulate", "سمولیشن"),
-    2: t("History", "ریکارڈ"),
+    2: t("Saved results", "نتائج"),
     5: t("Costs", "اخراجات"),
   }[n];
 }
@@ -215,39 +216,7 @@ function houseArt() {
   return `<svg class=house-art viewBox="0 0 320 245" fill="none" aria-hidden="true"><circle cx="172" cy="125" r="112" fill="currentColor" opacity=".04"/><circle cx="257" cy="50" r="20" stroke="currentColor" opacity=".55" stroke-width="2"/><path d="M257 18v-9m0 82v-9m32-32h9m-82 0h9m55-23 6-6m-58 58 6-6m46 0 6 6m-58-58 6 6" stroke="currentColor" opacity=".4" stroke-width="2"/><path d="m44 128 113-88 112 88M63 112v111h187V112" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M135 223v-72h46v72M86 138h30v37H86zm114 0h30v37h-30z" stroke="currentColor" stroke-width="2"/><path d="m125 65 66 0 40 31h-65z" fill="currentColor" opacity=".15" stroke="currentColor" stroke-width="2"/><path d="m146 65 40 31m-19-31 40 31m-69-15h64" stroke="currentColor" opacity=".5"/><rect x="21" y="171" width="51" height="33" rx="7" fill="#f4ca75"/><path d="m49 178-10 12h9l-4 9 12-13h-10z" fill="#174e3f"/><path d="M72 187h17v36m-75 1h274" stroke="currentColor" stroke-width="2" opacity=".45"/></svg>`;
 }
 function homePage(body) {
-  const [h, c] = selectedPair();
-  if (
-    !matchesPlan(h, c) &&
-    lastHousehold &&
-    library.runs.some((r) => r.id === lastHousehold.id) &&
-    matchesPlan(h, c, lastHousehold.data)
-  ) {
-    current = lastHousehold.data;
-    runId = lastHousehold.id;
-    model = "rules";
-    turn = step = 0;
-  }
-  const hasRun = matchesPlan(h, c);
-  $("#family").textContent = t(
-    "A calmer way to get through load-shedding.",
-    "لوڈ شیڈنگ کے لیے پہلے سے بہتر تیاری۔",
-  );
-  if (!h || !c) {
-    body.innerHTML = `<section class="welcome-hero"><div><span class=hero-kicker>${t("WELCOME HOME", "خوش آمدید")}</span><h2>${t("Keep the things that matter running.", "ضروری چیزوں کو چلتا رکھیں۔")}</h2><p>${t("Tell us about your home. We’ll help you share the available power.", "اپنے گھر کی تفصیلات بتائیں۔ ہم دستیاب بجلی کا منصوبہ بنانے میں مدد کریں گے۔")}</p><button class=warm onclick="startSetup()">${t("Set up my home", "میرا گھر ترتیب دیں")}${icon("plus")}</button></div>${houseArt()}</section>`;
-    return;
-  }
-  const sample = !selection.home && h.name === "Hameed household";
-  const windows = calendarUI(c),
-    ev = hasRun ? current.results[model][0] : null;
-  body.innerHTML = `${offlineMode ? `<div class=info-strip role=status>${t("You’re viewing a saved copy. Reconnect to the local server to update your plan.", "یہ محفوظ شدہ نقل ہے۔ منصوبہ بدلنے کے لیے مقامی سرور سے رابطہ بحال کریں۔")}</div>` : ""}
-<div class=home-selectors><label>${t("Household", "گھر")}<select onchange="selectPlan('home',this.value)">${library.homes.map((x) => option(x.id, x.name, h.id)).join("")}</select></label><label>${t("Outage plan", "بجلی جانے کا منصوبہ")}<select onchange="selectPlan('scenario',this.value)">${library.cases.map((x) => option(x.id, x.name, c.id)).join("")}</select></label><button onclick="startSetup(${h.id},${c.id})">${icon("settings")}${t("Edit my setup", "تفصیلات بدلیں")}</button></div>
-<section class=welcome-hero><div><span class=hero-kicker>${t("A PLAN FOR YOUR HOME", "آپ کے گھر کے لیے منصوبہ")}</span><h2>${t("Keep the essentials going.", "ضروری چیزیں چلتی رہیں۔")}</h2><p>${sample ? t("Example household", "نمونہ گھر") : safe(h.name)}${h.city ? " · " + safe(h.city) : ""}. ${t("Plan around your backup, your family and the next outage.", "اپنے بیک اپ، گھر والوں اور اگلی لوڈ شیڈنگ کے مطابق تیاری کریں۔")}</p><div class=actions><button class=warm onclick="${sample ? "startSetup()" : "makePlan(this)"}">${icon("bolt")}${sample ? t("Set up my home", "میرا گھر ترتیب دیں") : t(hasRun ? "Update my plan" : "Make my power plan", hasRun ? "منصوبہ تازہ کریں" : "بجلی کا منصوبہ بنائیں")}</button><button class=hero-link onclick="${sample ? "makePlan(this)" : "startSetup()"}">${sample ? t("Try the example plan", "نمونہ منصوبہ آزمائیں") : t("Set up another home", "دوسرا گھر شامل کریں")} ↗</button></div><small>${t("Uses local rules. You can compare CrewAI in Simulation.", "مقامی قواعد استعمال ہوتے ہیں۔ سمولیشن میں CrewAI کا موازنہ بھی دستیاب ہے۔")}</small></div>${houseArt()}</section>
-<div class=overview-cards><section class=overview-card>${icon("battery")}<small>${t("Battery now", "بیٹری کی موجودہ حالت")}</small><strong>${c.battery_wh && !["none", "generator"].includes(c.supply) ? (c.initial_charge ?? 100) + "%" : t("No battery", "بیٹری نہیں")}</strong><span>${t("Your estimate", "آپ کا اندازہ")} · <button class=text-button onclick="quickCharge()">${t("Update", "بدلیں")}</button></span></section><section class=overview-card>${icon("time")}<small>${t("First planned outage", "پہلی متوقع لوڈ شیڈنگ")}</small><strong>${safe(windows[0].start)} <em>· ${windows[0].hours} ${t("hours", "گھنٹے")}</em></strong><span>${t("Day", "دن")} ${windows[0].day + 1} · ${windows.length} ${t("outage(s) in this plan", "بار اس منصوبے میں")}</span></section><section class=overview-card>${icon("home")}<small>${t("Backup setup", "بیک اپ کا انتظام")}</small><strong>${sourceName(c.supply)}</strong><span>${h.appliances.filter((a) => a.backup !== false).length} ${t("appliances connected", "آلات منسلک ہیں")}</span></section></div>
-<div class=dashboard-grid><section class="panel plan-card"><div class=row><div><p class=eyebrow>${t("YOUR NEXT OUTAGE", "اگلی لوڈ شیڈنگ")}</p><h2>${t("What can stay on?", "کیا چل سکتا ہے؟")}</h2></div><span class="status-badge ${hasRun ? "ready" : ""}">${hasRun ? t("Plan ready", "منصوبہ تیار") : t("Ready to plan", "منصوبہ بنائیں")}</span></div><div id=plan-summary>${hasRun ? planSummary(ev) : `<div class=empty-plan>${icon("bolt")}<h3>${t("Your home is set up.", "گھر کی تفصیلات تیار ہیں۔")}</h3><p>${t("Make a plan to see which appliances can run and what needs to wait. Changing your setup means you need a fresh plan.", "منصوبہ بنائیں تاکہ معلوم ہو کون سے آلات چلیں گے اور کنہیں انتظار کرنا ہوگا۔ تفصیلات بدلنے کے بعد نیا منصوبہ بنائیں۔")}</p></div>`}</div></section>
-<aside class=side-stack><section class="panel next-step"><span class=eyebrow>${t("BE PREPARED", "تیاری کریں")}</span><h2>${t("If power stays off longer…", "اگر بجلی دیر سے آئے…")}</h2><p>${t("Try one extra hour before you rely on the plan. Fans and lights marked “throughout outage” need more energy.", "ایک اضافی گھنٹہ آزما کر دیکھیں۔ پورے وقت چلنے والے پنکھوں اور بتیوں کو زیادہ بجلی درکار ہوگی۔")}</p><button onclick="longerOutage(this)" ${windows[0].hours >= 12 ? "disabled" : ""}>${t("Test +1 hour", "ایک اضافی گھنٹہ آزمائیں")}${icon("time")}</button><div id=stress-result aria-live=polite></div></section>
-<section class="panel next-step"><span class=eyebrow>${t("EVERYONE HAS A SAY", "سب کی رائے اہم ہے")}</span><h2>${t("Share power, fairly.", "بجلی منصفانہ بانٹیں۔")}</h2><p>${t("Protect essential needs first. Residents can agree to a lower setting or a shorter turn.", "لازمی ضرورت کو پہلی ترجیح دیں۔ گھر والے کم رفتار یا کم وقت پر رضامند ہو سکتے ہیں۔")}</p><button onclick="startPlay()">${t("Try a resident’s choices", "گھر کے فرد کی جگہ فیصلہ کریں")}${icon("users")}</button></section></aside></div>
-<section class="panel preparation"><div><p class=eyebrow>${t("SMALL STEPS THAT HELP", "مددگار چھوٹے اقدامات")}</p><h2>${t("Before the power goes out", "بجلی جانے سے پہلے")}</h2></div><ul><li>${t("Charge phones and work devices while grid power is available.", "بجلی موجود ہو تو فون اور کام کے آلات چارج کریں۔")}</li><li>${t("If the tank is low, plan the water pump before the outage. Check its starting power against your backup.", "ٹینکی خالی ہو تو پانی کی موٹر پہلے چلائیں۔ اس کی ابتدائی طاقت کو بیک اپ کی حد سے ملائیں۔")}</li><li>${t("Check the battery estimate and keep a torch ready for an unexpected delay.", "بیٹری کا اندازہ تازہ کریں اور غیر متوقع تاخیر کے لیے ٹارچ رکھیں۔")}</li></ul></section>
-<p class=estimate-note>${t("Planning estimates, not live equipment readings. Solar uses your daylight estimate. Always check real appliance ratings. This simulator is not for medical backup planning.", "یہ اندازے ہیں، آلات کی براہِ راست ریڈنگ نہیں۔ آلے کے اصل واٹ ضرور دیکھیں۔ یہ طبی آلات کی بجلی کی منصوبہ بندی کے لیے نہیں ہے۔")}</p>`;
+  reviewPage(body);
 }
 function planSummary(ev) {
   const c = current.scenario,
@@ -276,7 +245,7 @@ function planSummary(ev) {
       return `<li class=plan-item><span class=appliance-symbol>${applianceIcon(a.name)}</span><div><b>${safe(a.name)}</b><small>${safe(a.owner === SHARED ? t("Shared", "مشترکہ") : a.owner)}${ok ? " · " + times : ""}</small>${!ok && r.reason ? `<small class=reason>${safe(r.reason)}</small>` : ""}</div><span class="outcome-badge ${ok ? "ok" : "wait"}">${text}</span></li>`;
     })
     .join("");
-  return `${sourceNoticeHTML(c, ev)}<div class=plan-verdict><strong>${m.served}<span> / ${m.requests}</span></strong><div><b>${t("appliances get power", "آلات کو بجلی ملے گی")}</b><p>${m.critical ? `${m.critical_served} / ${m.critical} ${t("essential needs covered", "لازمی ضرورتیں پوری")}` : t("No essential needs marked", "کوئی لازمی ضرورت درج نہیں")}</p></div></div>${m.critical_served < m.critical ? `<p class=info-strip>${t("Some essential needs are uncovered. Review the backup setup and appliance priorities.", "کچھ لازمی ضرورتوں کے لیے بجلی ناکافی ہے۔ بیک اپ اور آلات کی ترجیحات کا جائزہ لیں۔")}</p>` : ""}<ul class=plan-list>${rows}</ul><div class=plan-end><p>${t("Battery after this outage", "اس لوڈ شیڈنگ کے بعد بیٹری")}: <b>${c.battery_wh ? Math.round((100 * ev.charge_end) / c.battery_wh) + "%" : t("No battery", "بیٹری نہیں")}</b>${ev.fuel_cost_rs ? ` · ${t("Fuel estimate", "ایندھن کا اندازہ")}: Rs ${ev.fuel_cost_rs.toLocaleString()}` : ""}</p><div class=actions><button onclick="turn=0;step=0;page(0)">${t("Watch the simulation", "سمولیشن دیکھیں")}${icon("play")}</button><button class=text-button onclick="page(3)">${t("See all outages & results", "تمام اوقات اور نتائج دیکھیں")} →</button></div></div>`;
+  return `${sourceNoticeHTML(c, ev)}<div class=plan-verdict><strong>${m.served}<span> / ${m.requests}</span></strong><div><b>${t("appliances get power", "آلات کو بجلی ملے گی")}</b><p>${m.critical ? `${m.critical_served} / ${m.critical} ${t("essential needs covered", "لازمی ضرورتیں پوری")}` : t("No essential needs marked", "کوئی لازمی ضرورت درج نہیں")}</p></div></div>${m.critical_served < m.critical ? `<p class=info-strip>${t("Some essential needs are uncovered. Review the backup setup and appliance priorities.", "کچھ لازمی ضرورتوں کے لیے بجلی ناکافی ہے۔ بیک اپ اور آلات کی ترجیحات کا جائزہ لیں۔")}</p>` : ""}<ul class=plan-list>${rows}</ul><div class=plan-end><p>${t("Battery after this outage", "اس لوڈ شیڈنگ کے بعد بیٹری")}: <b>${c.battery_wh ? Math.round((100 * ev.charge_end) / c.battery_wh) + "%" : t("No battery", "بیٹری نہیں")}</b>${ev.fuel_cost_rs ? ` · ${t("Fuel estimate", "ایندھن کا اندازہ")}: Rs ${ev.fuel_cost_rs.toLocaleString()}` : ""}</p><div class=actions><button onclick="step=0;page(0)">${t("Watch the simulation", "سمولیشن دیکھیں")}${icon("play")}</button><button class=text-button onclick="page(6)">${t("Change power & outage settings", "بجلی اور اوقات بدلیں")} <span aria-hidden=true>→</span></button></div></div>`;
 }
 function formatTime(m) {
   return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -293,9 +262,9 @@ function calendarUI(c) {
     };
   });
 }
-async function makePlan(btn, engine = "rules") {
+async function makePlan(btn, engine = "rules", target = 3) {
   const [h, c] = selectedPair();
-  if (!h || !c) return startSetup();
+  if (!h || !c) return plannerStart();
   const old = btn?.innerHTML;
   if (btn) {
     btn.disabled = true;
@@ -310,10 +279,20 @@ async function makePlan(btn, engine = "rules") {
     selection = { home: h.id, scenario: c.id };
     writeLocal("powerwise-selection", selection);
     await refresh();
-    await openRun(run.id, 4);
-    notice(t("Your power plan is ready.", "بجلی کا منصوبہ تیار ہے۔"));
+    await openRun(run.id, target);
+    notice(
+      t(
+        "Simulation complete. Your results are ready.",
+        "سمولیشن مکمل ہے۔ نتائج تیار ہیں۔",
+      ),
+    );
+    return true;
   } catch (err) {
-    notice(err.message);
+    if ($("#run-error")) {
+      $("#run-error").textContent = err.message;
+      $("#run-status").textContent = "";
+    } else notice(err.message);
+    return false;
   } finally {
     if (btn?.isConnected) {
       btn.disabled = false;
@@ -335,7 +314,7 @@ function quickCharge() {
   dialog(
     t("How much charge is left?", "بیٹری کتنی چارج ہے؟"),
     `<p>${t("Use your UPS display or your best estimate. The plan will keep your protected battery share aside.", "یو پی ایس کی ریڈنگ یا اپنا اندازہ درج کریں۔ بیٹری کا محفوظ حصہ استعمال نہیں ہوگا۔")}</p>${field("initial_charge", t("Battery charge (%)", "بیٹری چارج (%)"), c.initial_charge ?? 100, 0, 100)}`,
-    t("Save & update plan", "محفوظ کریں اور منصوبہ بنائیں"),
+    t("Save charge & review settings", "چارج محفوظ کریں اور جائزہ لیں"),
     async (form) => {
       const item = {
         ...cleanRecord(c),
@@ -343,7 +322,7 @@ function quickCharge() {
       };
       await api("cases/" + c.id, "PUT", item);
       await refresh();
-      await makePlan(null);
+      page(4);
     },
   );
 }
@@ -372,7 +351,7 @@ async function longerOutage(btn) {
 }
 
 // Four-step setup; input values are retained when moving backwards.
-function startSetup(homeId, caseId) {
+function startSetup(homeId, caseId, section = "all") {
   const existing = library.homes.find((h) => h.id === homeId);
   const scenario = library.cases.find((c) => c.id === caseId);
   const house = existing
@@ -401,21 +380,35 @@ function startSetup(homeId, caseId) {
     homeId,
     caseId,
     batteryEnabled: c.battery_wh > 0,
+    section,
   };
-  setupStep = 0;
+  setupStep = section === "power" ? 2 : 0;
   setupScreen();
 }
 function setupScreen() {
   const d = setupDraft,
     h = d.house,
     c = d.scenario;
+  const first = d.section === "power" ? 2 : 0;
+  const lastStep = d.section === "household" ? 1 : 3;
+  const steps = Array.from(
+    { length: lastStep - first + 1 },
+    (_, i) => i + first,
+  );
   const titles = [
     t("Tell us about your home", "اپنے گھر کے بارے میں بتائیں"),
     t("Choose what needs power", "بجلی کے لیے آلات منتخب کریں"),
     t("What is your backup setup?", "بیک اپ کا کیا انتظام ہے؟"),
     t("When do you expect an outage?", "بجلی کب جانے کی توقع ہے؟"),
   ];
-  const intro = `<ol class=wizard-steps>${[t("Home", "گھر"), t("Appliances", "آلات"), t("Backup", "بیک اپ"), t("Outages", "اوقات")].map((x, i) => `<li class="${i === setupStep ? "current" : i < setupStep ? "done" : ""}" ${i === setupStep ? 'aria-current="step"' : ""}><span>${i < setupStep ? "✓" : i + 1}</span>${x}</li>`).join("")}</ol>`;
+  const stepLabels = [
+    t("People", "افراد"),
+    t("Appliances", "آلات"),
+    t("Backup power", "بیک اپ"),
+    t("Outage times", "اوقات"),
+  ];
+  const intro = `<ol class=wizard-steps style="--wizard-count:${steps.length}">${steps.map((i) => `<li class="${i === setupStep ? "current" : i < setupStep ? "done" : ""}" ${i === setupStep ? 'aria-current="step"' : ""}><span>${i < setupStep ? "✓" : i - first + 1}</span>${stepLabels[i]}</li>`).join("")}</ol>`;
+
   let content = "";
   if (setupStep === 0)
     content = `<p>${t("Start with the people who share your electricity. A person can also represent a family group.", "بجلی استعمال کرنے والے افراد شامل کریں۔ ایک نام خاندان کے کسی گروپ کا بھی ہو سکتا ہے۔")}</p><div class=fields><label>${t("Household name", "گھر کا نام")}<input name=house_name required maxlength=60 value="${safe(h.name)}"></label><label>${t("City (optional)", "شہر (اختیاری)")}<input name=city maxlength=60 value="${safe(h.city || "")}" placeholder="Lahore, Karachi, Peshawar…"></label></div><h3>${t("Who lives here?", "گھر میں کون رہتا ہے؟")}</h3><div id=people></div><button type=button onclick="addPerson()">${icon("plus")}${t("Add a person or family group", "فرد یا خاندان کا گروپ شامل کریں")}</button>`;
@@ -429,49 +422,72 @@ function setupScreen() {
       )}</select><button type=button onclick="addAppliance()">${icon("plus")}${t("Other appliance", "دوسرا آلہ")}</button></div><p class=helper>${t("Shared means everyone uses it. Unconnected appliances stay in the plan so you can see what must wait for grid power.", "مشترکہ آلہ سب استعمال کرتے ہیں۔ بیک اپ سے غیر منسلک آلات کے لیے بجلی آنے کا انتظار ضروری ہوگا۔")}</p>`;
   if (setupStep === 2) content = backupForm(c, d.batteryEnabled);
   if (setupStep === 3)
-    content = `<p>${t("Enter the times you expect. Day 1 is the first day of this plan. Electricity is assumed available between the listed outages. Times are estimates; you can change them later.", "متوقع اوقات درج کریں۔ دن 1 منصوبے کا پہلا دن ہے۔ درج اوقات کے درمیان بجلی موجود فرض ہوتی ہے۔ اوقات بعد میں بدل سکتے ہیں۔")}</p><div id=outage-windows></div><div id=setup-source-advice aria-live=polite></div><button type=button onclick="addWindow()">${icon("plus")}${t("Add another outage", "دوسرا وقت شامل کریں")}</button><div class=review-box><h3>${t("Ready to make your plan", "منصوبہ بنانے کے لیے تیار")}</h3><p>${safe(h.name)} · ${h.people.length} ${t("people/groups", "افراد/گروپ")} · ${h.appliances.length} ${t("appliances", "آلات")} · ${sourceName(c.supply)}</p><label>${t("How should residents decide?", "گھر والوں کے فیصلے کیسے ہوں؟")}<select name=engine onchange="$('#ai-consent').hidden=this.value!=='live';$('#ai-consent input').required=this.value==='live'"><option value=rules>${t("Rules · recommended, no AI needed", "قواعد · تجویز کردہ، AI کی ضرورت نہیں")}</option><option value=live ${paid ? "" : "disabled"}>Rules + CrewAI${paid ? " · " + safe(live.model) : " · provider not configured"}</option></select></label><label id=ai-consent class=check-row hidden><input type=checkbox name=ai_consent>${t("I agree to send appliance details and resident situations to the configured AI provider. This uses API quota and may cost money.", "آلات اور گھر والوں کی صورتحال AI سروس کو بھیجنے سے اتفاق ہے۔ API کا کوٹہ استعمال ہوگا اور خرچ ہو سکتا ہے۔")}</label><p class=helper>${t("You can watch the full negotiation, replay results and compare both engines in Simulation.", "سمولیشن میں پوری گفتگو، نتائج اور دونوں طریقوں کا موازنہ دیکھ سکتے ہیں۔")}</p></div>`;
-  dialog(
-    titles[setupStep],
-    intro + content,
-    setupStep === 3
-      ? t("Save & make my plan", "محفوظ کریں اور منصوبہ بنائیں")
-      : t("Continue", "اگلا مرحلہ"),
-    async (form) => {
-      collectSetup(form);
-      if (setupStep < 3) {
-        setupStep++;
-        setupScreen();
-        return;
-      }
-      const v = readFields(form);
+    content = `<p>${t("Enter expected outage times in order. Day 1 is the first day of this setup. Grid electricity is assumed available between the listed outages.", "متوقع اوقات ترتیب سے درج کریں۔ دن 1 پہلا دن ہے۔ اوقات کے درمیان بجلی موجود فرض ہوتی ہے۔")}</p><div id=outage-windows></div><div id=setup-source-advice aria-live=polite></div><button type=button onclick="addWindow()">${icon("plus")}${t("Add another outage", "دوسرا وقت شامل کریں")}</button><p class=helper>${t("Next you will review your household, power settings and outage times. The simulation only starts when you choose Run simulation & view results.", "اگلے مرحلے میں تفصیلات کا جائزہ ہوگا۔ سمولیشن صرف چلانے کا بٹن دبانے پر شروع ہوگی۔")}</p>`;
+
+  const action =
+    setupStep === lastStep
+      ? d.section === "household"
+        ? t("Save household & set power", "گھر محفوظ کریں اور بجلی درج کریں")
+        : t(
+            "Save power settings & review",
+            "بجلی کی تفصیلات محفوظ کر کے جائزہ لیں",
+          )
+      : setupStep === 0
+        ? t("Continue to appliances", "آلات پر جائیں")
+        : setupStep === 1
+          ? t("Continue to backup power", "بیک اپ پر جائیں")
+          : t("Continue to outage times", "اوقات پر جائیں");
+  dialog(titles[setupStep], intro + content, action, async (form) => {
+    collectSetup(form);
+    if (setupStep < lastStep) {
+      setupStep++;
+      setupScreen();
+      return;
+    }
+    if (d.section !== "power") {
       const home = await api(
         "homes" + (d.homeId ? "/" + d.homeId : ""),
         d.homeId ? "PUT" : "POST",
         d.house,
       );
       d.homeId = home.id;
+    }
+    if (d.section !== "household") {
       const scenario = await api(
         "cases" + (d.caseId ? "/" + d.caseId : ""),
         d.caseId ? "PUT" : "POST",
         d.scenario,
       );
       d.caseId = scenario.id;
-      selection = { home: d.homeId, scenario: d.caseId };
-      writeLocal("powerwise-selection", selection);
-      await refresh();
-      const run = await api("runs", "POST", { ...selection, engine: v.engine });
-      await refresh();
-      await openRun(run.id, 4);
-      setupDraft = null;
-    },
-  );
+    }
+    if (d.section === "household" && selection.home !== d.homeId)
+      delete selection.scenario;
+    selection.home = d.homeId;
+    if (d.section !== "household") selection.scenario = d.caseId;
+    await refresh();
+    rememberPair();
+    $("dialog").close();
+    setupDraft = null;
+    page(d.section === "household" ? 6 : 4);
+    notice(
+      d.section === "household"
+        ? t(
+            "Household saved. Next, choose power and outage settings.",
+            "گھر محفوظ ہے۔ اب بجلی اور اوقات منتخب کریں۔",
+          )
+        : t(
+            "Power settings saved. Review them before running the simulation.",
+            "تفصیلات محفوظ ہیں۔ سمولیشن سے پہلے جائزہ لیں۔",
+          ),
+    );
+  });
   const form = $("dialog form");
   form.classList.add("wizard-form");
   form
     .querySelector(".primary")
     .insertAdjacentHTML(
       "beforebegin",
-      `<div class=wizard-bottom><span>${t("Step", "مرحلہ")} ${setupStep + 1} ${t("of 4", "/ 4")}</span>${setupStep ? `<button type=button onclick="setupBack()">← ${t("Back", "واپس")}</button>` : ""}</div>`,
+      `<div class=wizard-bottom><span>${t("Step", "مرحلہ")} ${setupStep - first + 1} / ${steps.length}</span>${setupStep > first ? `<button type=button onclick="setupBack()">← ${t("Back to", "واپس")} ${stepLabels[setupStep - 1]}</button>` : ""}</div>`,
     );
   if (setupStep === 0) {
     h.people.forEach(addPerson);
@@ -645,7 +661,7 @@ function collectSetup(form) {
 function setupBack() {
   try {
     collectSetup($("dialog form"));
-    setupStep--;
+    setupStep = Math.max(setupDraft.section === "power" ? 2 : 0, setupStep - 1);
     setupScreen();
   } catch (err) {
     $("dialog [role=alert]").textContent = err.message;
@@ -738,7 +754,7 @@ function costsPage(body) {
     "استعمال شدہ یونٹ اور اخراجات سمجھیں۔",
   );
   if (!home) {
-    body.innerHTML = `<section class="panel empty-state"><h2>${t("Set up your household first", "پہلے گھر کی تفصیلات درج کریں")}</h2><button class=primary onclick="startSetup()">${t("Set up my home", "میرا گھر ترتیب دیں")}</button></section>`;
+    body.innerHTML = `<section class="panel empty-state"><h2>${t("Set up your household first", "پہلے گھر کی تفصیلات درج کریں")}</h2><button class=primary onclick="page(1)">${t("Go to household setup", "گھر کی تفصیلات پر جائیں")}</button></section>`;
     return;
   }
   const bills = (library.bills || [])
@@ -822,7 +838,7 @@ function billForm(id) {
 function showHelp() {
   dialog(
     t("A plan you can understand", "آسان اور واضح منصوبہ"),
-    `<ol class=help-list><li><b>${t("Set up your home", "گھر کی تفصیلات درج کریں")}</b><p>${t("Add people and appliances. Mark what is essential and what is connected to backup.", "افراد، آلات، لازمی ضرورتیں اور بیک اپ سے منسلک آلات درج کریں۔")}</p></li><li><b>${t("Check available power", "دستیاب بجلی دیکھیں")}</b><p>${t("Enter current battery charge, source ratings and expected outage times. All values are estimates you control.", "بیٹری، ذرائع اور متوقع اوقات کے اندازے درج کریں۔")}</p></li><li><b>${t("Make a plan", "منصوبہ بنائیں")}</b><p>${t("Rules protect essential needs first, then important needs. Residents must agree before their requests are shortened or lowered.", "قواعد میں پہلے لازمی اور پھر اہم ضرورتیں پوری ہوتی ہیں۔ وقت یا رفتار کم کرنے سے پہلے رضامندی ضروری ہے۔")}</p></li><li><b>Simulation & CrewAI</b><p>The full player, resident participation, recorded experiments and results comparison are available in Simulation and History. Detailed transcripts remain in English. Live AI uses the configured provider; rules and saved study replays make no provider calls.</p></li></ol><p>This is a local shared workspace. Household records are stored on this computer; the browser may keep an offline copy. Clear that copy on shared devices. The app provides estimates and does not switch appliances.</p>`,
+    `<ol class=help-list><li><b>${t("Set up your home", "گھر کی تفصیلات درج کریں")}</b><p>${t("Add people and appliances. Mark what is essential and what is connected to backup.", "افراد، آلات، لازمی ضرورتیں اور بیک اپ سے منسلک آلات درج کریں۔")}</p></li><li><b>${t("Check available power", "دستیاب بجلی دیکھیں")}</b><p>${t("Enter current battery charge, source ratings and expected outage times. All values are estimates you control.", "بیٹری، ذرائع اور متوقع اوقات کے اندازے درج کریں۔")}</p></li><li><b>${t("Review & run", "جائزہ اور سمولیشن")}</b><p>${t("Review your settings, choose rules or a CrewAI comparison, then select Run simulation & view results. Essential needs come first. Saving settings does not run a simulation.", "تفصیلات دیکھیں، قواعد یا CrewAI منتخب کریں، پھر سمولیشن چلائیں اور نتائج دیکھیں۔ لازمی ضرورتیں پہلے ہیں۔ صرف محفوظ کرنے سے سمولیشن نہیں چلتی۔")}</p></li><li><b>Simulation & CrewAI</b><p>The full player, resident participation, recorded experiments and results comparison are available in Simulation and Saved results & research. Detailed transcripts remain in English. Live AI uses the configured provider; rules and saved study replays make no provider calls.</p></li></ol><p>This is a local shared workspace. Household records are stored on this computer; the browser may keep an offline copy. Clear that copy on shared devices. The app provides estimates and does not switch appliances.</p>`,
     t("Got it", "ٹھیک ہے"),
     async () => {},
   );

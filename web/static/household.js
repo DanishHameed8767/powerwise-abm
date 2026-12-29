@@ -371,50 +371,5 @@ function libraryLine(kind, x) {
     .join("")}</div><p>`;
 }
 function launch() {
-  if (!library.homes.length || !library.cases.length) {
-    page(1);
-    notice("Add a household and an outage scenario first.");
-    return;
-  }
-  dialog(
-    "New simulation",
-    `<label>Household<select name=home>${library.homes.map((h) => option(h.id, h.name + " · " + h.appliances.length + " appliances", null)).join("")}</select></label>
-<label>Outage scenario<select name=scenario>${library.cases.map((c) => option(c.id, c.name + " · " + c.hours + " h · " + c.steps + " outage(s)", null)).join("")}</select></label>
-<label>Residents decide by<select name=engine><option value=rules>Rules · local, no AI needed</option><option value=live ${paid ? "" : "disabled"}>Rules + CrewAI comparison${paid ? " · " + safe(live.model) : " · provider not configured"}</option></select></label><p id=hint></p><p>Both engines use the same appliance, battery, time and consent constraints. CrewAI makes resident decisions; the scheduler makes the final plan.</p>`,
-    "Run & save",
-    async (form) => {
-      const v = readFields(form);
-      if (
-        v.engine === "live" &&
-        !confirm(
-          `This sends appliance details and each resident's situation, but not their names, to ${live.service}. It uses your API quota and may incur charges on a paid account. Continue?`,
-        )
-      )
-        return;
-      const saved = await api("runs", "POST", {
-        home: +v.home,
-        scenario: +v.scenario,
-        engine: v.engine,
-      });
-      await refresh();
-      await openRun(saved.id);
-    },
-  );
-  const form = $("dialog form");
-  form.onchange = () => {
-    const v = readFields(form),
-      c = library.cases.find((c) => c.id == v.scenario),
-      h = library.homes.find((h) => h.id == v.home),
-      askable = h.people.filter((p) =>
-        h.appliances.some(
-          (a) => a.owner === p.name && (a.shorter || a.eco_watts),
-        ),
-      ).length;
-    $("#hint").textContent =
-      `The family asks for ${demandWh(h, c)} Wh in the first outage. About ${usableWh(c)} Wh is available from the battery${["solar", "generator", "hybrid"].includes(c.supply) ? ", plus the configured source profile" : ""}.` +
-      (v.engine === "live"
-        ? ` Up to ${askable * 2 * c.steps} AI requests. The free limit is 9 a minute, so this can take a few minutes. Keep the page open.`
-        : "");
-  };
-  form.onchange();
+  plannerStart();
 }
